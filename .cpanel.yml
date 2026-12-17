@@ -3,4 +3,21 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home3/age16937/sistema.agenciacode4u.com/
-    - /usr/bin/rsync -a --exclude='.git/' --exclude='.cpanel.yml' --exclude='api/config.local.php' --exclude='api/src/img/' --exclude='uploads/' --exclude='storage/' --exclude='media/' ./ "$DEPLOYPATH"
+    - /bin/cp index.html $DEPLOYPATH
+    - /bin/cp js8.js $DEPLOYPATH
+    - /bin/cp style8.css $DEPLOYPATH
+    - /bin/cp -R api/auth $DEPLOYPATH/api/
+    - /bin/cp -R api/briefing $DEPLOYPATH/api/
+    - /bin/cp -R api/clientes $DEPLOYPATH/api/
+    - /bin/cp -R api/faturas $DEPLOYPATH/api/
+    - /bin/cp -R api/feedback $DEPLOYPATH/api/
+    - /bin/cp -R api/notificacoes $DEPLOYPATH/api/
+    - /bin/cp -R api/onboarding $DEPLOYPATH/api/
+    - /bin/cp -R api/permissoes $DEPLOYPATH/api/
+    - /bin/cp -R api/posts $DEPLOYPATH/api/
+    - /bin/cp -R api/relatorios $DEPLOYPATH/api/
+    - /bin/cp -R api/stories $DEPLOYPATH/api/
+    - /bin/cp -R api/sugestoes $DEPLOYPATH/api/
+    - /bin/cp api/database.php $DEPLOYPATH/api/
+    - /bin/cp api/helpers.php $DEPLOYPATH/api/
+    - /bin/cp api/config.example.php $DEPLOYPATH/api/
