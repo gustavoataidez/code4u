@@ -1,0 +1,6 @@
+
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home3/age16937/sistema.agenciacode4u.com/
+    - /usr/bin/rsync -a --exclude='.git/' --exclude='.cpanel.yml' --exclude='api/config.local.php' --exclude='api/src/img/' --exclude='uploads/' --exclude='storage/' --exclude='media/' ./ "$DEPLOYPATH"
