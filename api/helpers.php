@@ -1,0 +1,598 @@
+<?php
+/**
+ * helpers.php — funções compartilhadas por toda a API Code4U.
+ * Inclua sempre database.php ANTES deste arquivo (ele usa $pdo).
+ */
+
+/* =====================================================================
+ * MODO DEBUG
+ * Enquanto true, respostas de erro 500 incluem a causa técnica real
+ * (mensagem do MySQL, arquivo e linha). DESLIGUE (false) em produção,
+ * pois expõe detalhes internos.
+ * ===================================================================== */
+const DEBUG = false;
+
+if (DEBUG) {
+    error_reporting(E_ALL);
+    ini_set('display_errors', '0'); // não imprime HTML; erros vão pro JSON
+}
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+/* ----------------------------------------------------------------------------
+ * Respostas JSON padronizadas
+ * ------------------------------------------------------------------------- */
+
+function responder(array $extra = []): void {
+    echo json_encode(array_merge(["sucesso" => true], $extra), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/** Erro "de negócio" (validação). Mensagem legível para o usuário. */
+function erro(string $mensagem, int $http = 400): void {
+    http_response_code($http);
+    echo json_encode(["sucesso" => false, "erro" => $mensagem], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/** Erro técnico (exceção). Mostra a causa real quando DEBUG=true. */
+function falha(Throwable $e, string $mensagem = 'Erro interno.', int $http = 500): void {
+    http_response_code($http);
+    $out = ["sucesso" => false, "erro" => $mensagem];
+    if (DEBUG) {
+        $out["debug"] = [
+            "tipo"    => get_class($e),
+            "msg"     => $e->getMessage(),
+            "arquivo" => basename($e->getFile()),
+            "linha"   => $e->getLine(),
+        ];
+    }
+    echo json_encode($out, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// Qualquer exceção não capturada também vira JSON (em vez de página 500 em branco).
+set_exception_handler(function (Throwable $e) {
+    falha($e, 'Erro não tratado.');
+});
+
+/* ----------------------------------------------------------------------------
+ * Entrada
+ * ------------------------------------------------------------------------- */
+
+function corpo_json(): array {
+    $raw = file_get_contents('php://input');
+    if ($raw === '' || $raw === false) return [];
+    $dados = json_decode($raw, true);
+    return is_array($dados) ? $dados : [];
+}
+
+function exigir_metodo(string $metodo): void {
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? '') !== strtoupper($metodo)) {
+        erro("Método não permitido.", 405);
+    }
+}
+
+function usuario_sessao(): ?array {
+    return $_SESSION['usuario'] ?? null;
+}
+
+function exigir_login(): array {
+    $u = usuario_sessao();
+    if (!$u) erro("Não autenticado.", 401);
+    return $u;
+}
+
+/** Acesso administrativo e escopo de clientes para usuários da equipe. */
+function usuario_admin(): bool {
+    return (int)(usuario_sessao()['_id_perfil'] ?? 0) === 1;
+}
+function exigir_admin(): array {
+    $u = exigir_login();
+    if (!usuario_admin()) erro('Acesso restrito a administradores.', 403);
+    return $u;
+}
+function id_cliente_da_sessao(): ?int {
+    $u = usuario_sessao() ?? [];
+    return id_para_int($u['_id_cliente_int'] ?? $u['id_cliente'] ?? null);
+}
+/**
+ * Admins podem acessar todos os clientes. Clientes só acessam o próprio
+ * cadastro; membros da equipe precisam de vínculo na tabela de permissões.
+ */
+function exigir_acesso_cliente(PDO $pdo, int $idCliente): void {
+    $u = exigir_login();
+    exigir_cliente_ativo($pdo, $idCliente);
+    if (usuario_admin()) return;
+    $idProprio = id_cliente_da_sessao();
+    if ($idProprio !== null) {
+        if ($idProprio !== $idCliente) erro('Acesso não permitido.', 403);
+        return;
+    }
+    if (!tem_tabela($pdo, 'usuario_cliente_permissao')) erro('Acesso não permitido.', 403);
+    $st = $pdo->prepare('SELECT 1 FROM usuario_cliente_permissao WHERE id_usuario = ? AND id_cliente = ? LIMIT 1');
+    $st->execute([(int)$u['id_usuario'], $idCliente]);
+    if (!$st->fetchColumn()) erro('Acesso não permitido.', 403);
+}
+function exigir_cliente_ativo(PDO $pdo, int $idCliente): void {
+    if (!tem_coluna($pdo, 'cliente', 'IND_ATIVO')) return;
+    $st = $pdo->prepare("SELECT 1 FROM cliente WHERE id_cliente = ? AND IND_ATIVO = 'S' LIMIT 1");
+    $st->execute([$idCliente]);
+    if (!$st->fetchColumn()) erro('Cliente não encontrado.', 404);
+}
+function ids_clientes_autorizados(PDO $pdo): ?array {
+    $u = exigir_login();
+    if (usuario_admin()) return null; // null = todos
+    $idProprio = id_cliente_da_sessao();
+    if ($idProprio !== null) return [$idProprio];
+    if (!tem_tabela($pdo, 'usuario_cliente_permissao')) return [];
+    $st = $pdo->prepare("SELECT p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente = p.id_cliente AND c.IND_ATIVO = 'S' WHERE p.id_usuario = ?");
+    $st->execute([(int)$u['id_usuario']]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+function exigir_acesso_recurso(PDO $pdo, string $tabela, string $colId, int $id): int {
+    $st = $pdo->prepare("SELECT id_cliente FROM `$tabela` WHERE `$colId` = ? LIMIT 1");
+    $st->execute([$id]);
+    $idCliente = $st->fetchColumn();
+    if ($idCliente === false) erro('Registro não encontrado.', 404);
+    exigir_acesso_cliente($pdo, (int)$idCliente);
+    return (int)$idCliente;
+}
+
+/* ----------------------------------------------------------------------------
+ * IDs ("c1","p15"...) <-> inteiros
+ * ------------------------------------------------------------------------- */
+function id_para_int($valor): ?int {
+    if ($valor === null || $valor === '') return null;
+    if (is_int($valor)) return $valor;
+    if (preg_match('/(\d+)/', (string)$valor, $m)) return (int)$m[1];
+    return null;
+}
+
+/* ----------------------------------------------------------------------------
+ * Introspecção de schema (para tolerar diferenças de colunas no banco real)
+ * ------------------------------------------------------------------------- */
+function colunas(PDO $pdo, string $tabela): array {
+    static $cache = [];
+    if (isset($cache[$tabela])) return $cache[$tabela];
+    try {
+        $rows = $pdo->query("SHOW COLUMNS FROM `$tabela`")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Throwable $e) {
+        $rows = [];
+    }
+    return $cache[$tabela] = $rows;
+}
+function tem_coluna(PDO $pdo, string $tabela, string $col): bool {
+    return in_array($col, colunas($pdo, $tabela), true);
+}
+function tem_tabela(PDO $pdo, string $tabela): bool {
+    static $cache = [];
+    if (isset($cache[$tabela])) return $cache[$tabela];
+    try {
+        $existe = (bool)$pdo->query("SHOW TABLES LIKE " . $pdo->quote($tabela))->fetch();
+    } catch (Throwable $e) {
+        $existe = false;
+    }
+    return $cache[$tabela] = $existe;
+}
+
+/* ----------------------------------------------------------------------------
+ * Traduções de enums (banco <-> front)
+ * ------------------------------------------------------------------------- */
+const STATUS_BANCO_PARA_FRONT = [
+    'EM_DESENVOLVIMENTO'   => 'desenvolvimento',
+    'EM_CRIACAO'           => 'criacao',
+    'AGUARDANDO_APROVACAO' => 'aprovacao',
+    'ALTERACAO_SOLICITADA' => 'alteracao',
+    'APROVADO'             => 'aprovado',
+    'AGENDAR'              => 'agendar',
+    'AGENDADO'             => 'agendado',
+    'PUBLICADO'            => 'publicado',
+];
+function status_para_front(?string $banco): ?string {
+    if ($banco === null) return null;
+    return STATUS_BANCO_PARA_FRONT[$banco] ?? null;
+}
+function status_para_banco(?string $front): ?string {
+    if ($front === null) return null;
+    $mapa = array_flip(STATUS_BANCO_PARA_FRONT);
+    return $mapa[$front] ?? null;
+}
+
+/**
+ * aprovacao: aceita tanto os valores do FRONT (client/internal) quanto
+ * os do BANCO (S/N) — o front deste sistema já manda S/N convertido.
+ */
+function aprovacao_para_front(?string $banco): string {
+    return ($banco === 'S') ? 'client' : 'internal';
+}
+function aprovacao_para_banco($valor): string {
+    if ($valor === 'S' || $valor === 'N') return $valor;       // já veio do banco
+    return ($valor === 'client') ? 'S' : 'N';                   // veio do front
+}
+
+function sn_para_bool(?string $v): bool { return $v === 'S'; }
+function bool_para_sn($v): string {
+    return ($v === true || $v === 'true' || $v === 1 || $v === '1') ? 'S' : 'N';
+}
+
+function role_de_perfil(?string $perfil): string {
+    switch ($perfil) {
+        case 'ADM':        return 'admin';
+        case 'SOCIALMEDIA':return 'content';
+        case 'DESIGNER':   return 'designer';
+        default:           return 'content';
+    }
+}
+function cor_de_perfil(?string $perfil): string {
+    switch ($perfil) {
+        case 'ADM':        return '#18A89A';
+        case 'SOCIALMEDIA':return '#2563eb';
+        case 'DESIGNER':   return '#a855f7';
+        default:           return '#0e7a70';
+    }
+}
+
+function fatura_status_para_front(?string $banco): string {
+    return ($banco === 'PAGO') ? 'pago' : 'pendente';
+}
+function fatura_status_para_banco($valor): string {
+    if ($valor === 'PAGO' || $valor === 'PENDENTE') return $valor;
+    return ($valor === 'pago') ? 'PAGO' : 'PENDENTE';
+}
+
+/* ----------------------------------------------------------------------------
+ * Upload -> src/img/, retorna só o nome do arquivo.
+ * ------------------------------------------------------------------------- */
+function pasta_img(): string {
+    return __DIR__ . '/src/img';
+}
+
+function salvar_arquivo(array $arquivo, string $prefixo): ?string {
+    if (!isset($arquivo['tmp_name']) || $arquivo['tmp_name'] === '' ||
+        (isset($arquivo['error']) && $arquivo['error'] !== UPLOAD_ERR_OK)) {
+        return null;
+    }
+    $dir = pasta_img();
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+
+    $ext = pathinfo($arquivo['name'] ?? '', PATHINFO_EXTENSION);
+    $ext = $ext ? '.' . strtolower(preg_replace('/[^A-Za-z0-9]/', '', $ext)) : '';
+    $nome = $prefixo . $ext;
+
+    $destino = $dir . '/' . $nome;
+    $i = 1;
+    while (file_exists($destino)) {
+        $nome = $prefixo . '_' . $i . $ext;
+        $destino = $dir . '/' . $nome;
+        $i++;
+    }
+
+    $ok = is_uploaded_file($arquivo['tmp_name'])
+        ? move_uploaded_file($arquivo['tmp_name'], $destino)
+        : @rename($arquivo['tmp_name'], $destino);
+
+    return $ok ? $nome : null;
+}
+
+function arquivos_de(string $campo): array {
+    if (!isset($_FILES[$campo])) return [];
+    $f = $_FILES[$campo];
+    $lista = [];
+    if (is_array($f['name'])) {
+        $n = count($f['name']);
+        for ($i = 0; $i < $n; $i++) {
+            if (($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+            $lista[] = [
+                'name'     => $f['name'][$i],
+                'type'     => $f['type'][$i],
+                'tmp_name' => $f['tmp_name'][$i],
+                'error'    => $f['error'][$i],
+                'size'     => $f['size'][$i],
+            ];
+        }
+    } else {
+        if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $lista[] = $f;
+        }
+    }
+    return $lista;
+}
+
+function campo_array(string $nome): array {
+    if (!isset($_POST[$nome])) return [];
+    $v = $_POST[$nome];
+    if (is_array($v)) return array_values(array_filter($v, fn($x) => $x !== ''));
+    return ($v === '') ? [] : [$v];
+}
+
+/* ----------------------------------------------------------------------------
+ * Helpers de SQL dinâmico (só grava colunas que existem no banco real)
+ * ------------------------------------------------------------------------- */
+
+/** Filtra um array assoc deixando só chaves que são colunas existentes. */
+function so_colunas_existentes(PDO $pdo, string $tabela, array $dados): array {
+    $existem = colunas($pdo, $tabela);
+    return array_filter($dados, fn($k) => in_array($k, $existem, true), ARRAY_FILTER_USE_KEY);
+}
+
+/** INSERT dinâmico. Retorna lastInsertId. */
+
+function inserir(PDO $pdo, string $tabela, array $dados): int {
+
+    if ($tabela === 'cliente' && !isset($dados['id_empresa'])) {
+        $dados['id_empresa'] = 1;
+    }
+
+    if ($tabela === 'usuario' && !isset($dados['id_empresa'])) {
+        $dados['id_empresa'] = 1;
+    }
+
+    $dados = so_colunas_existentes($pdo, $tabela, $dados);
+
+    if (!$dados) throw new RuntimeException("Nenhuma coluna válida para inserir em $tabela.");
+
+    $cols = array_keys($dados);
+    $ph = implode(',', array_fill(0, count($cols), '?'));
+
+    $sql = "INSERT INTO `$tabela` (`" . implode('`,`', $cols) . "`) VALUES ($ph)";
+
+    $pdo->prepare($sql)->execute(array_values($dados));
+
+    return (int)$pdo->lastInsertId();
+}
+
+
+
+/** UPDATE dinâmico por uma coluna-chave. */
+function atualizar(PDO $pdo, string $tabela, array $dados, string $colChave, $valChave): void {
+    $dados = so_colunas_existentes($pdo, $tabela, $dados);
+    if (!$dados) return;
+    $sets = implode(', ', array_map(fn($c) => "`$c` = ?", array_keys($dados)));
+    $sql  = "UPDATE `$tabela` SET $sets WHERE `$colChave` = ?";
+    $pdo->prepare($sql)->execute(array_merge(array_values($dados), [$valChave]));
+}
+
+/* ----------------------------------------------------------------------------
+ * Redes sociais
+ * ------------------------------------------------------------------------- */
+function resolver_redes(PDO $pdo, int $idCliente, array $nomes): array {
+    $ids = [];
+    foreach ($nomes as $nome) {
+        $nome = trim($nome);
+        if ($nome === '') continue;
+        $rede = strtoupper($nome);
+
+        $st = $pdo->prepare(
+            "SELECT id_rede_social FROM rede_social WHERE id_cliente = ? AND rede = ? LIMIT 1"
+        );
+        $st->execute([$idCliente, $rede]);
+        $id = $st->fetchColumn();
+
+        if ($id === false) {
+            $ins = $pdo->prepare(
+                "INSERT INTO rede_social (id_cliente, rede, link) VALUES (?, ?, NULL)"
+            );
+            $ins->execute([$idCliente, $rede]);
+            $id = (int)$pdo->lastInsertId();
+        }
+        $ids[] = (int)$id;
+    }
+    return array_values(array_unique($ids));
+}
+
+function rede_para_front(string $rede): string {
+    $mapa = [
+        'INSTAGRAM' => 'Instagram',
+        'FACEBOOK'  => 'Facebook',
+        'TIKTOK'    => 'TikTok',
+        'LINKEDIN'  => 'LinkedIn',
+    ];
+    return $mapa[strtoupper($rede)] ?? ucfirst(strtolower($rede));
+}
+
+function vincular_redes(PDO $pdo, string $tabelaPivot, string $colId, int $idEntidade, array $idsRede): void {
+    $pdo->prepare("DELETE FROM $tabelaPivot WHERE $colId = ?")->execute([$idEntidade]);
+    if (!$idsRede) return;
+    $ins = $pdo->prepare("INSERT INTO $tabelaPivot ($colId, id_rede_social) VALUES (?, ?)");
+    foreach ($idsRede as $idr) $ins->execute([$idEntidade, $idr]);
+}
+
+/* ----------------------------------------------------------------------------
+ * Construtores de objetos
+ * ------------------------------------------------------------------------- */
+function montar_cliente(PDO $pdo, array $c): array {
+    $idCliente = (int)$c['id_cliente'];
+
+    $stU = $pdo->prepare("SELECT usuario FROM usuario WHERE id_cliente = ? LIMIT 1");
+    $stU->execute([$idCliente]);
+    $u = $stU->fetch(PDO::FETCH_ASSOC) ?: ['usuario' => null];
+
+    $cores = $pdo->prepare("SELECT cor FROM paleta_cor WHERE id_cliente = ? ORDER BY id_paleta_cor");
+    $cores->execute([$idCliente]);
+    $cores = array_map(fn($r) => $r['cor'], $cores->fetchAll(PDO::FETCH_ASSOC));
+
+    $social = $pdo->prepare(
+        "SELECT link FROM rede_social WHERE id_cliente = ? AND link IS NOT NULL AND link <> '' ORDER BY id_rede_social"
+    );
+    $social->execute([$idCliente]);
+    $social = array_map(fn($r) => $r['link'], $social->fetchAll(PDO::FETCH_ASSOC));
+
+    $links = $pdo->prepare("SELECT link FROM link_importante WHERE id_cliente = ? ORDER BY id_link_importante");
+    $links->execute([$idCliente]);
+    $links = array_map(fn($r) => $r['link'], $links->fetchAll(PDO::FETCH_ASSOC));
+
+    return [
+        "id"         => "c" . $idCliente,
+        "name"       => $c['nome'] ?? null,
+        "user"       => $u['usuario'],
+        "seg"        => $c['segmento'] ?? null,
+        "contact"    => $c['contato'] ?? null,
+        "ap"         => aprovacao_para_front($c['aprovacao'] ?? 'N'),
+        "color"      => $c['cor'] ?? null,
+        "logo"       => $c['logo'] ?? null,
+        "logoPortal" => $c['logo'] ?? null,
+        "bib"        => [
+            "tom"     => $c['tom_voz'] ?? null,
+            "persona" => $c['persona'] ?? null,
+            "publico" => $c['publico_alvo'] ?? null,
+            "conc"    => $c['concorrentes'] ?? null,
+            "fontes"  => $c['fontes'] ?? null,
+            "cores"   => $cores,
+            "social"  => $social,
+            "links"   => $links,
+        ],
+    ];
+}
+
+function comentarios_de_post(PDO $pdo, int $idPost): array {
+    if (!tem_tabela($pdo, 'comentario_post')) return [];
+    $st = $pdo->prepare(
+        "SELECT autor, texto, interno, criado_em FROM comentario_post
+         WHERE id_post = ? ORDER BY criado_em ASC, id_comentario_post ASC"
+    );
+    $st->execute([$idPost]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $out[] = [
+            "auth" => $r['autor'],
+            "txt"  => $r['texto'],
+            "date" => str_replace(' ', 'T', (string)$r['criado_em']),
+            "isT"  => sn_para_bool($r['interno']),
+        ];
+    }
+    return $out;
+}
+
+function midias_de(PDO $pdo, string $tabela, string $colId, int $id): array {
+    $temOrdem = tem_coluna($pdo, $tabela, 'ordem');
+    $order = $temOrdem ? "ordem IS NULL, ordem ASC, id_$tabela ASC" : "id_$tabela ASC";
+    $temSlideTexto = $tabela === 'midia_post' && tem_coluna($pdo, $tabela, 'legenda_slide');
+    $extras = $temSlideTexto ? ', legenda_slide, conteudo_slide' : '';
+    $st = $pdo->prepare("SELECT id_$tabela, caminho_arquivo, tipo$extras FROM $tabela WHERE $colId = ? ORDER BY $order");
+    $st->execute([$id]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $arquivo = $r['caminho_arquivo'];
+        $out[] = [
+            "id"   => (int)$r["id_$tabela"],
+            "data" => $arquivo,
+            "type" => $r['tipo'] ?: tipo_midia_por_arquivo($arquivo),
+            "name" => $arquivo,
+            "caption" => $r['legenda_slide'] ?? null,
+            "content" => $r['conteudo_slide'] ?? null,
+        ];
+    }
+    return $out;
+}
+
+/** Registros legados podem não ter MIME; use a extensão como fallback. */
+function tipo_midia_por_arquivo(string $arquivo): string {
+    $ext = strtolower(pathinfo($arquivo, PATHINFO_EXTENSION));
+    $mapa = ['mp4' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm', 'm4v' => 'video/x-m4v'];
+    return $mapa[$ext] ?? 'image/' . ($ext ?: 'jpeg');
+}
+
+function redes_de(PDO $pdo, string $tabelaPivot, string $colId, int $id): array {
+    if (!tem_tabela($pdo, $tabelaPivot)) return [];
+    $st = $pdo->prepare(
+        "SELECT rs.rede FROM $tabelaPivot p
+         JOIN rede_social rs ON rs.id_rede_social = p.id_rede_social
+         WHERE p.$colId = ? ORDER BY rs.id_rede_social"
+    );
+    $st->execute([$id]);
+    return array_map(fn($r) => rede_para_front($r['rede']), $st->fetchAll(PDO::FETCH_ASSOC));
+}
+
+function montar_post(PDO $pdo, array $p): array {
+    $idPost = (int)$p['id_post'];
+    $media  = midias_de($pdo, 'midia_post', 'id_post', $idPost);
+    return [
+        "id"     => "p" . $idPost,
+        "cid"    => "c" . (int)$p['id_cliente'],
+        "nets"   => redes_de($pdo, 'post_rede_social', 'id_post', $idPost),
+        "media"  => $media,
+        "img"    => $media[0]['data'] ?? null,
+        "cap"    => $p['legenda'] ?? null,
+        "content"=> $p['conteudo'] ?? null,
+        "hashtags" => $p['hashtags'] ?? null,
+        "date"   => $p['data_publicacao'] ?? null,
+        "time"   => $p['horario'] ?? null,
+        "ap"     => aprovacao_para_front($p['aprovacao'] ?? 'N'),
+        "status" => status_para_front($p['status'] ?? null),
+        "notes"  => $p['observacao_interna'] ?? null,
+        "cms"    => comentarios_de_post($pdo, $idPost),
+    ];
+}
+
+function montar_story(PDO $pdo, array $s): array {
+    $idStory = (int)$s['id_story'];
+    return [
+        "id"     => "st" . $idStory,
+        "cid"    => "c" . (int)$s['id_cliente'],
+        "nets"   => redes_de($pdo, 'story_rede_social', 'id_story', $idStory),
+        "media"  => midias_de($pdo, 'midia_story', 'id_story', $idStory),
+        "date"   => $s['data_publicacao'] ?? null,
+        "time"   => $s['horario'] ?? null,
+        "status" => status_para_front($s['status'] ?? null),
+    ];
+}
+
+function montar_relatorio(array $r): array {
+    return [
+        "id"    => "rel" . (int)$r['id_relatorio'],
+        "cid"   => "c" . (int)$r['id_cliente'],
+        "type"  => $r['tipo'] ?? 'social',
+        "month" => $r['mes'] ?? null,
+        "file"  => $r['caminho_arquivo'] ?? null,
+        "name"  => $r['nome_arquivo'] ?? $r['caminho_arquivo'] ?? null,
+    ];
+}
+
+function montar_fatura(array $f): array {
+    return [
+        "id"     => "inv" . (int)$f['id_fatura'],
+        "cid"    => "c" . (int)$f['id_cliente'],
+        "month"  => $f['mes'] ?? null,
+        "val"    => (float)($f['valor'] ?? 0),
+        "due"    => $f['vencimento'] ?? null,
+        "status" => fatura_status_para_front($f['status'] ?? null),
+    ];
+}
+
+/* ----------------------------------------------------------------------------
+ * Notificações para a equipe
+ * ------------------------------------------------------------------------- */
+function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, ?int $idPost = null): void {
+    if (!tem_tabela($pdo, 'notificacao') || !tem_tabela($pdo, 'usuario')) return;
+
+    $temIdClienteUsuario = tem_coluna($pdo, 'usuario', 'id_cliente');
+    $where = $temIdClienteUsuario ? "id_cliente IS NULL" : "1=1";
+    if (tem_coluna($pdo, 'usuario', 'ativo')) $where .= " AND ativo = 'S'";
+
+    try {
+        $eq = $pdo->query("SELECT id_usuario FROM usuario WHERE $where")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Throwable $e) {
+        return;
+    }
+    if (!$eq) return;
+
+    $dadosBase = ["titulo" => $titulo, "mensagem" => $mensagem, "lida" => 'N'];
+    if (tem_coluna($pdo, 'notificacao', 'id_post')) $dadosBase["id_post"] = $idPost;
+
+    foreach ($eq as $idU) {
+        inserir($pdo, 'notificacao', array_merge(["id_usuario" => $idU], $dadosBase));
+    }
+}

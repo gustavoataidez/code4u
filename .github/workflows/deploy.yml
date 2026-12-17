@@ -1,0 +1,55 @@
+name: Deploy para HostGator
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Validar PHP
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do php -l "$file"; done < <(find . -name '*.php' -not -path './api/src/img/*' -print0)
+
+      - name: Validar JavaScript
+        run: node --check js8.js
+
+      - name: Configurar SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.HOSTGATOR_SSH_KEY }}
+
+      - name: Deploy sem sobrescrever configuração ou mídias
+        env:
+          DEPLOY_HOST: ${{ secrets.HOSTGATOR_HOST }}
+          DEPLOY_PORT: ${{ secrets.HOSTGATOR_PORT }}
+          DEPLOY_USER: ${{ secrets.HOSTGATOR_USER }}
+          DEPLOY_PATH: ${{ secrets.HOSTGATOR_PATH }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_PORT"
+          test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_PATH"
+          rsync -az --omit-dir-times \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.DS_Store' \
+            --exclude='api/config.local.php' \
+            --exclude='api/src/img/' \
+            --exclude='uploads/' \
+            --exclude='storage/' \
+            --exclude='media/' \
+            -e "ssh -p $DEPLOY_PORT -o StrictHostKeyChecking=accept-new" \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"

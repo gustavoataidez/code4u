@@ -1,0 +1,36 @@
+# Configuração e credenciais locais
+.env
+.env.*
+!.env.example
+api/config.local.php
+api/database.local.php
+
+# Uploads, mídias e documentos persistentes
+api/src/img/*
+!api/src/img/.gitkeep
+uploads/
+storage/
+media/
+
+# Artefatos e arquivos locais
+api/auth.zip
+.DS_Store
+**/.DS_Store
+*.log
+*.bak
+*.backup
+*.tmp
+*.swp
+*.zip
+*.tar
+*.tar.gz
+*.sql.gz
+
+# Dependências futuras
+/vendor/
+/node_modules/
+
+# IDE
+.vscode/
+.idea/
+api/_schema.sql
