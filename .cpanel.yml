@@ -3,5 +3,6 @@ deployment:
   tasks:
     - export DEPLOYPATH=/home3/age16937/sistema.agenciacode4u.com/
     - /bin/cp index.html $DEPLOYPATH
-    - /bin/cp js8.js $DEPLOYPATH
-    - /bin/cp style8.css $DEPLOYPATH
+    - /bin/cp -R css $DEPLOYPATH
+    - /bin/cp -R js $DEPLOYPATH
+    - /bin/cp -R api $DEPLOYPATH

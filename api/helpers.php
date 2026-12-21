@@ -97,7 +97,11 @@ function exigir_login(): array {
 
 /** Acesso administrativo e escopo de clientes para usuários da equipe. */
 function usuario_admin(): bool {
-    return (int)(usuario_sessao()['_id_perfil'] ?? 0) === 1;
+    $u = usuario_sessao() ?? [];
+    if (($u['_saas_role'] ?? null) === 'MASTER_ADMIN') return true;
+    if (($u['_saas_role'] ?? null) === 'MASTER_FUNCIONARIO') return false;
+    return in_array($u['_saas_role'] ?? null, ['EMPRESA_ADMIN'], true)
+        || ((int)($u['_id_perfil'] ?? 0) === 1 && (int)($u['_id_empresa'] ?? 0) === 1);
 }
 function exigir_admin(): array {
     $u = exigir_login();
@@ -108,6 +112,56 @@ function id_cliente_da_sessao(): ?int {
     $u = usuario_sessao() ?? [];
     return id_para_int($u['_id_cliente_int'] ?? $u['id_cliente'] ?? null);
 }
+
+/** Tenant da sessão. Nunca use um id_empresa enviado pelo navegador como fonte de autoridade. */
+function id_empresa_da_sessao(): ?int {
+    $u = usuario_sessao() ?? [];
+    return id_para_int($u['_id_empresa'] ?? $u['id_empresa'] ?? null);
+}
+
+function papel_saas_da_sessao(): ?string {
+    $u = usuario_sessao() ?? [];
+    return $u['_saas_role'] ?? $u['saas_role'] ?? null;
+}
+
+function usuario_master(): bool {
+    return in_array(papel_saas_da_sessao(), ['MASTER_ADMIN', 'MASTER_FUNCIONARIO'], true);
+}
+function saas_role_from_record(array $u): string {
+    $empresa = (int)($u['id_empresa'] ?? 0);
+    $perfilId = (int)($u['id_perfil'] ?? 0);
+    $perfil = strtoupper((string)($u['perfil'] ?? ''));
+    if ($empresa === 1 && $perfilId === 1) return 'MASTER_ADMIN';
+    if (in_array($perfil, ['MASTER_FUNCIONARIO','EMPRESA_ADMIN','EMPRESA_FUNCIONARIO'], true)) return $perfil;
+    return $perfilId === 1 ? 'EMPRESA_ADMIN' : ($empresa === 1 ? 'MASTER_FUNCIONARIO' : 'EMPRESA_FUNCIONARIO');
+}
+
+function exigir_master(): array {
+    $u = exigir_login();
+    if (!usuario_master()) erro('Acesso restrito à administração da plataforma.', 403);
+    return $u;
+}
+
+function exigir_empresa_ativa(PDO $pdo, int $idEmpresa): void {
+    if (!tem_tabela($pdo, 'empresa') || !tem_coluna($pdo, 'empresa', 'status')) return;
+    $st = $pdo->prepare("SELECT 1 FROM empresa WHERE id_empresa = ? AND status = 'ATIVA' LIMIT 1");
+    $st->execute([$idEmpresa]);
+    if (!$st->fetchColumn()) erro('Empresa suspensa ou não encontrada.', 403);
+}
+
+function auditar_saas(PDO $pdo, string $acao, ?string $recurso = null, ?int $idRecurso = null, ?array $detalhes = null): void {
+    if (!tem_tabela($pdo, 'auditoria_saas')) return;
+    $u = usuario_sessao() ?? [];
+    $st = $pdo->prepare('INSERT INTO auditoria_saas (id_usuario, id_empresa, acao, recurso, id_recurso, detalhes) VALUES (?, ?, ?, ?, ?, ?)');
+    $st->execute([
+        isset($u['id_usuario']) ? (int)$u['id_usuario'] : null,
+        id_empresa_da_sessao(),
+        $acao,
+        $recurso,
+        $idRecurso,
+        $detalhes === null ? null : json_encode($detalhes, JSON_UNESCAPED_UNICODE),
+    ]);
+}
 /**
  * Admins podem acessar todos os clientes. Clientes só acessam o próprio
  * cadastro; membros da equipe precisam de vínculo na tabela de permissões.
@@ -115,6 +169,15 @@ function id_cliente_da_sessao(): ?int {
 function exigir_acesso_cliente(PDO $pdo, int $idCliente): void {
     $u = exigir_login();
     exigir_cliente_ativo($pdo, $idCliente);
+    if (usuario_master()) return;
+    $idEmpresa = id_empresa_da_sessao();
+    if ($idEmpresa === null) erro('Sessão sem empresa vinculada.', 403);
+    if (tem_coluna($pdo, 'cliente', 'id_empresa')) {
+        $stEmpresa = $pdo->prepare('SELECT id_empresa FROM cliente WHERE id_cliente = ? LIMIT 1');
+        $stEmpresa->execute([$idCliente]);
+        if ((int)$stEmpresa->fetchColumn() !== $idEmpresa) erro('Acesso não permitido.', 403);
+    }
+    exigir_empresa_ativa($pdo, $idEmpresa);
     if (usuario_admin()) return;
     $idProprio = id_cliente_da_sessao();
     if ($idProprio !== null) {
@@ -134,12 +197,27 @@ function exigir_cliente_ativo(PDO $pdo, int $idCliente): void {
 }
 function ids_clientes_autorizados(PDO $pdo): ?array {
     $u = exigir_login();
-    if (usuario_admin()) return null; // null = todos
+    $idEmpresa = id_empresa_da_sessao();
+    if ($idEmpresa === null) erro('Sessão sem empresa vinculada.', 403);
+    exigir_empresa_ativa($pdo, $idEmpresa);
+    if (usuario_master()) return null;
+    if (tem_coluna($pdo, 'cliente', 'id_empresa') && usuario_admin()) {
+        $sql = 'SELECT id_cliente FROM cliente WHERE id_empresa = ?';
+        if (tem_coluna($pdo, 'cliente', 'IND_ATIVO')) $sql .= " AND IND_ATIVO = 'S'";
+        $sql .= ' ORDER BY id_cliente';
+        $st = $pdo->prepare($sql);
+        $st->execute([$idEmpresa]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    }
     $idProprio = id_cliente_da_sessao();
     if ($idProprio !== null) return [$idProprio];
     if (!tem_tabela($pdo, 'usuario_cliente_permissao')) return [];
-    $st = $pdo->prepare("SELECT p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente = p.id_cliente AND c.IND_ATIVO = 'S' WHERE p.id_usuario = ?");
-    $st->execute([(int)$u['id_usuario']]);
+    $sql = 'SELECT p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente=p.id_cliente WHERE p.id_usuario=?';
+    $params = [(int)$u['id_usuario']];
+    if (tem_coluna($pdo, 'cliente', 'id_empresa')) { $sql .= ' AND c.id_empresa=?'; $params[] = $idEmpresa; }
+    if (tem_coluna($pdo, 'cliente', 'IND_ATIVO')) $sql .= " AND c.IND_ATIVO='S'";
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 function exigir_acesso_recurso(PDO $pdo, string $tabela, string $colId, int $id): int {
@@ -147,6 +225,13 @@ function exigir_acesso_recurso(PDO $pdo, string $tabela, string $colId, int $id)
     $st->execute([$id]);
     $idCliente = $st->fetchColumn();
     if ($idCliente === false) erro('Registro não encontrado.', 404);
+    $tenant = id_empresa_da_sessao();
+    if ($tenant === null) erro('Sessão sem empresa vinculada.', 403);
+    if (tem_coluna($pdo, $tabela, 'id_empresa')) {
+        $stTenant = $pdo->prepare("SELECT id_empresa FROM `$tabela` WHERE `$colId` = ? LIMIT 1");
+        $stTenant->execute([$id]);
+        if ((int)$stTenant->fetchColumn() !== $tenant) erro('Acesso não permitido.', 403);
+    }
     exigir_acesso_cliente($pdo, (int)$idCliente);
     return (int)$idCliente;
 }

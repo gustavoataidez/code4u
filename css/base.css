@@ -1,0 +1,6 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800;900&display=swap');
+:root{--teal:#18A89A;--td:#0e7a70;--tl:#e8f7f6;--tbg:rgba(24,168,154,.1);--bg:#f0f2f4;--w:#fff;--s2:#f0f1f2;--b:#e2e4e6;--tx:#111;--m:#4F5151;--ml:#9a9f9f;--gr:#16a34a;--ye:#d97706;--re:#dc2626;--bl:#2563eb;--pu:#7c3aed;}
+html[data-theme="branco"]{--bg:#ffffff;--s2:#f4f6f8;}
+html[data-theme="escuro"]{--bg:#151b24;--w:#1e2733;--s2:#2a3340;--b:#33404e;--tx:#e8edf4;--m:#b7c2cf;--ml:#8a95a4;--tl:rgba(24,168,154,.14);--tbg:rgba(24,168,154,.16);}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{background:var(--bg)!important;color:var(--tx);font-family:'Inter',sans-serif;font-size:14px;min-height:100vh;}

@@ -34,6 +34,9 @@ $st->execute([$login, $senha]);
 $u = $st->fetch(PDO::FETCH_ASSOC);
 
 if (!$u) erro("Usuário ou senha incorretos.", 401);
+if ($temEmpresa && !empty($u['id_empresa']) && tem_tabela($pdo, 'empresa')) {
+    exigir_empresa_ativa($pdo, (int)$u['id_empresa']);
+}
 if ($temIdCliente && !empty($u['id_cliente']) && tem_coluna($pdo, 'cliente', 'IND_ATIVO')) {
     $sa = $pdo->prepare("SELECT 1 FROM cliente WHERE id_cliente = ? AND IND_ATIVO = 'S' LIMIT 1");
     $sa->execute([(int)$u['id_cliente']]);
@@ -45,6 +48,8 @@ if ($temEmpresa && !empty($u['id_empresa']) && tem_tabela($pdo, 'empresa')) {
     $se = $pdo->prepare("SELECT nome FROM empresa WHERE id_empresa = ? LIMIT 1");
     $se->execute([$u['id_empresa']]);
     $empresa = $se->fetchColumn() ?: null;
+    if ($empresa === null) erro('Empresa não encontrada.', 403);
+    exigir_empresa_ativa($pdo, (int)$u['id_empresa']);
 }
 
 if ($temIdCliente && !empty($u['id_cliente'])) {
@@ -73,6 +78,7 @@ $_SESSION['usuario'] = array_merge($usuario, [
     "_id_empresa"     => $u['id_empresa'] ?? null,
     "_id_perfil"      => isset($u['id_perfil']) ? (int)$u['id_perfil'] : null,
     "_role"           => ((int)($u['id_perfil'] ?? 0) === 1) ? 'admin' : role_de_perfil($u['perfil'] ?? 'ADM'),
+    "_saas_role"      => saas_role_from_record($u),
 ]);
 
 responder(["usuario" => $usuario]);

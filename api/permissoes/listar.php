@@ -7,16 +7,21 @@ if (!DATABASE_DISPONIVEL) erro('Serviço temporariamente indisponível.', 503);
 
 $temPerfil = tem_tabela($pdo, 'perfil') && tem_coluna($pdo, 'usuario', 'id_perfil');
 $temCliente = tem_coluna($pdo, 'usuario', 'id_cliente');
+$tenant = id_empresa_da_sessao();
+if ($tenant === null) erro('Sessão sem empresa vinculada.', 403);
 $sql = 'SELECT u.id_usuario, u.nome, u.usuario' . ($temPerfil ? ', u.id_perfil, p.nome AS perfil' : ', NULL AS id_perfil, NULL AS perfil') . ' FROM usuario u';
 if ($temPerfil) $sql .= ' LEFT JOIN perfil p ON p.id_perfil = u.id_perfil';
-if ($temCliente) $sql .= ' WHERE u.id_cliente IS NULL';
+if ($temCliente) $sql .= ' WHERE u.id_cliente IS NULL AND u.id_empresa = ' . (int)$tenant;
+else $sql .= ' WHERE u.id_empresa = ' . (int)$tenant;
 $sql .= ' ORDER BY u.nome, u.usuario';
 $usuarios = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 $perfis = $temPerfil ? $pdo->query('SELECT id_perfil, nome FROM perfil ORDER BY nome')->fetchAll(PDO::FETCH_ASSOC) : [];
 
 $vinculos = [];
 if (tem_tabela($pdo, 'usuario_cliente_permissao')) {
-    $rows = $pdo->query("SELECT p.id_usuario, p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente = p.id_cliente AND c.IND_ATIVO = 'S'")->fetchAll(PDO::FETCH_ASSOC);
+    $stLinks = $pdo->prepare("SELECT p.id_usuario,p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente=p.id_cliente AND c.id_empresa=? AND c.IND_ATIVO='S'");
+    $stLinks->execute([$tenant]);
+    $rows = $stLinks->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) $vinculos[(int)$r['id_usuario']][] = 'c' . (int)$r['id_cliente'];
 }
 foreach ($usuarios as &$u) {

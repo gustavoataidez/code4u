@@ -6,6 +6,8 @@ exigir_metodo('POST');
 exigir_admin();
 
 $idCliente = id_para_int($_POST['id_cliente'] ?? null);
+$idEmpresa = id_empresa_da_sessao();
+if ($idEmpresa === null) erro('Sessão sem empresa vinculada.', 403);
 $nome      = trim($_POST['nome'] ?? '');
 $usuario   = array_key_exists('usuario', $_POST) ? trim($_POST['usuario']) : null;
 $senha     = array_key_exists('senha', $_POST) ? (string)$_POST['senha'] : null;
@@ -38,7 +40,7 @@ $dadosCliente = [
     "publico_alvo" => $bib['publico'] ?? null,
     "concorrentes" => $bib['conc']    ?? null,
     "fontes"       => $bib['fontes']  ?? null,
-    "id_empresa"   => 1
+    "id_empresa"   => $idEmpresa
 ];
 if ($contato !== null)   $dadosCliente["contato"]   = $contato;
 if ($aprovacao !== null) $dadosCliente["aprovacao"] = $aprovacao;
@@ -49,6 +51,7 @@ try {
     if ($idCliente === null) {
         $idCliente = inserir($pdo, 'cliente', $dadosCliente);
     } else {
+        exigir_acesso_cliente($pdo, $idCliente);
         atualizar($pdo, 'cliente', $dadosCliente, 'id_cliente', $idCliente);
     }
 if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
@@ -85,8 +88,6 @@ if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
                 } catch (Throwable $e) { $idPerfilCliente = null; }
             }
         }
-        $idEmpresa = $_SESSION['usuario']['_id_empresa'] ?? null;
-
         inserir($pdo, 'usuario', [
             "usuario"    => $usuario,
             "senha"      => $senha,
