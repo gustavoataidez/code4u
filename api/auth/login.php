@@ -34,12 +34,12 @@ $st->execute([$login, $senha]);
 $u = $st->fetch(PDO::FETCH_ASSOC);
 
 if (!$u) erro("Usuário ou senha incorretos.", 401);
-if ($temEmpresa && !empty($u['id_empresa']) && tem_tabela($pdo, 'empresa')) {
-    exigir_empresa_ativa($pdo, (int)$u['id_empresa']);
-}
+$idEmpresa = (int)($u['id_empresa'] ?? 0);
+if ($idEmpresa <= 0) erro('Usuário sem empresa vinculada.', 403);
+exigir_empresa_ativa($pdo, $idEmpresa);
 if ($temIdCliente && !empty($u['id_cliente']) && tem_coluna($pdo, 'cliente', 'IND_ATIVO')) {
-    $sa = $pdo->prepare("SELECT 1 FROM cliente WHERE id_cliente = ? AND IND_ATIVO = 'S' LIMIT 1");
-    $sa->execute([(int)$u['id_cliente']]);
+    $sa = $pdo->prepare("SELECT 1 FROM cliente WHERE id_cliente = ? AND id_empresa = ? AND IND_ATIVO = 'S' LIMIT 1");
+    $sa->execute([(int)$u['id_cliente'], $idEmpresa]);
     if (!$sa->fetchColumn()) erro('Cliente inativo.', 403);
 }
 
@@ -49,7 +49,6 @@ if ($temEmpresa && !empty($u['id_empresa']) && tem_tabela($pdo, 'empresa')) {
     $se->execute([$u['id_empresa']]);
     $empresa = $se->fetchColumn() ?: null;
     if ($empresa === null) erro('Empresa não encontrada.', 403);
-    exigir_empresa_ativa($pdo, (int)$u['id_empresa']);
 }
 
 if ($temIdCliente && !empty($u['id_cliente'])) {
@@ -73,6 +72,7 @@ if ($temIdCliente && !empty($u['id_cliente'])) {
     ];
 }
 
+session_regenerate_id(true);
 $_SESSION['usuario'] = array_merge($usuario, [
     "_id_cliente_int" => ($temIdCliente && !empty($u['id_cliente'])) ? (int)$u['id_cliente'] : null,
     "_id_empresa"     => $u['id_empresa'] ?? null,

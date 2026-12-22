@@ -95,13 +95,16 @@ function exigir_login(): array {
     return $u;
 }
 
+function exigir_equipe(): array {
+    $u = exigir_login();
+    if (id_cliente_da_sessao() !== null) erro('Acesso restrito à equipe.', 403);
+    return $u;
+}
+
 /** Acesso administrativo e escopo de clientes para usuários da equipe. */
 function usuario_admin(): bool {
-    $u = usuario_sessao() ?? [];
-    if (($u['_saas_role'] ?? null) === 'MASTER_ADMIN') return true;
-    if (($u['_saas_role'] ?? null) === 'MASTER_FUNCIONARIO') return false;
-    return in_array($u['_saas_role'] ?? null, ['EMPRESA_ADMIN'], true)
-        || ((int)($u['_id_perfil'] ?? 0) === 1 && (int)($u['_id_empresa'] ?? 0) === 1);
+    return id_cliente_da_sessao() === null
+        && in_array(papel_saas_da_sessao(), ['MASTER_ADMIN', 'EMPRESA_ADMIN'], true);
 }
 function exigir_admin(): array {
     $u = exigir_login();
@@ -124,26 +127,30 @@ function papel_saas_da_sessao(): ?string {
     return $u['_saas_role'] ?? $u['saas_role'] ?? null;
 }
 
-function usuario_master(): bool {
-    return in_array(papel_saas_da_sessao(), ['MASTER_ADMIN', 'MASTER_FUNCIONARIO'], true);
-}
 function saas_role_from_record(array $u): string {
+    if (!empty($u['id_cliente'])) return 'CLIENTE';
+
     $empresa = (int)($u['id_empresa'] ?? 0);
-    $perfilId = (int)($u['id_perfil'] ?? 0);
-    $perfil = strtoupper((string)($u['perfil'] ?? ''));
-    if ($empresa === 1 && $perfilId === 1) return 'MASTER_ADMIN';
-    if (in_array($perfil, ['MASTER_FUNCIONARIO','EMPRESA_ADMIN','EMPRESA_FUNCIONARIO'], true)) return $perfil;
-    return $perfilId === 1 ? 'EMPRESA_ADMIN' : ($empresa === 1 ? 'MASTER_FUNCIONARIO' : 'EMPRESA_FUNCIONARIO');
+    $perfil = strtoupper(trim((string)($u['perfil'] ?? '')));
+    $adminLegado = (int)($u['id_perfil'] ?? 0) === 1 && $perfil === 'ADM';
+    if ($empresa === 1) {
+        return $perfil === 'MASTER_ADMIN' || $adminLegado ? 'MASTER_ADMIN' : 'MASTER_FUNCIONARIO';
+    }
+    return $perfil === 'EMPRESA_ADMIN' ? 'EMPRESA_ADMIN' : 'EMPRESA_FUNCIONARIO';
 }
 
 function exigir_master(): array {
     $u = exigir_login();
-    if (!usuario_master()) erro('Acesso restrito à administração da plataforma.', 403);
+    if (papel_saas_da_sessao() !== 'MASTER_ADMIN' || id_empresa_da_sessao() !== 1 || id_cliente_da_sessao() !== null) {
+        erro('Acesso restrito à administração da plataforma.', 403);
+    }
     return $u;
 }
 
 function exigir_empresa_ativa(PDO $pdo, int $idEmpresa): void {
-    if (!tem_tabela($pdo, 'empresa') || !tem_coluna($pdo, 'empresa', 'status')) return;
+    if (!tem_tabela($pdo, 'empresa') || !tem_coluna($pdo, 'empresa', 'status')) {
+        erro('Serviço temporariamente indisponível.', 503);
+    }
     $st = $pdo->prepare("SELECT 1 FROM empresa WHERE id_empresa = ? AND status = 'ATIVA' LIMIT 1");
     $st->execute([$idEmpresa]);
     if (!$st->fetchColumn()) erro('Empresa suspensa ou não encontrada.', 403);
@@ -169,14 +176,11 @@ function auditar_saas(PDO $pdo, string $acao, ?string $recurso = null, ?int $idR
 function exigir_acesso_cliente(PDO $pdo, int $idCliente): void {
     $u = exigir_login();
     exigir_cliente_ativo($pdo, $idCliente);
-    if (usuario_master()) return;
     $idEmpresa = id_empresa_da_sessao();
     if ($idEmpresa === null) erro('Sessão sem empresa vinculada.', 403);
-    if (tem_coluna($pdo, 'cliente', 'id_empresa')) {
-        $stEmpresa = $pdo->prepare('SELECT id_empresa FROM cliente WHERE id_cliente = ? LIMIT 1');
-        $stEmpresa->execute([$idCliente]);
-        if ((int)$stEmpresa->fetchColumn() !== $idEmpresa) erro('Acesso não permitido.', 403);
-    }
+    $stEmpresa = $pdo->prepare('SELECT id_empresa FROM cliente WHERE id_cliente = ? LIMIT 1');
+    $stEmpresa->execute([$idCliente]);
+    if ((int)$stEmpresa->fetchColumn() !== $idEmpresa) erro('Acesso não permitido.', 403);
     exigir_empresa_ativa($pdo, $idEmpresa);
     if (usuario_admin()) return;
     $idProprio = id_cliente_da_sessao();
@@ -200,8 +204,7 @@ function ids_clientes_autorizados(PDO $pdo): ?array {
     $idEmpresa = id_empresa_da_sessao();
     if ($idEmpresa === null) erro('Sessão sem empresa vinculada.', 403);
     exigir_empresa_ativa($pdo, $idEmpresa);
-    if (usuario_master()) return null;
-    if (tem_coluna($pdo, 'cliente', 'id_empresa') && usuario_admin()) {
+    if (usuario_admin()) {
         $sql = 'SELECT id_cliente FROM cliente WHERE id_empresa = ?';
         if (tem_coluna($pdo, 'cliente', 'IND_ATIVO')) $sql .= " AND IND_ATIVO = 'S'";
         $sql .= ' ORDER BY id_cliente';
@@ -210,30 +213,29 @@ function ids_clientes_autorizados(PDO $pdo): ?array {
         return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     }
     $idProprio = id_cliente_da_sessao();
-    if ($idProprio !== null) return [$idProprio];
+    if ($idProprio !== null) {
+        exigir_acesso_cliente($pdo, $idProprio);
+        return [$idProprio];
+    }
     if (!tem_tabela($pdo, 'usuario_cliente_permissao')) return [];
-    $sql = 'SELECT p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente=p.id_cliente WHERE p.id_usuario=?';
-    $params = [(int)$u['id_usuario']];
-    if (tem_coluna($pdo, 'cliente', 'id_empresa')) { $sql .= ' AND c.id_empresa=?'; $params[] = $idEmpresa; }
+    $sql = 'SELECT p.id_cliente FROM usuario_cliente_permissao p INNER JOIN cliente c ON c.id_cliente=p.id_cliente WHERE p.id_usuario=? AND c.id_empresa=?';
+    $params = [(int)$u['id_usuario'], $idEmpresa];
     if (tem_coluna($pdo, 'cliente', 'IND_ATIVO')) $sql .= " AND c.IND_ATIVO='S'";
     $st = $pdo->prepare($sql);
     $st->execute($params);
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 function exigir_acesso_recurso(PDO $pdo, string $tabela, string $colId, int $id): int {
-    $st = $pdo->prepare("SELECT id_cliente FROM `$tabela` WHERE `$colId` = ? LIMIT 1");
-    $st->execute([$id]);
-    $idCliente = $st->fetchColumn();
-    if ($idCliente === false) erro('Registro não encontrado.', 404);
+    exigir_login();
     $tenant = id_empresa_da_sessao();
     if ($tenant === null) erro('Sessão sem empresa vinculada.', 403);
-    if (tem_coluna($pdo, $tabela, 'id_empresa')) {
-        $stTenant = $pdo->prepare("SELECT id_empresa FROM `$tabela` WHERE `$colId` = ? LIMIT 1");
-        $stTenant->execute([$id]);
-        if ((int)$stTenant->fetchColumn() !== $tenant) erro('Acesso não permitido.', 403);
-    }
-    exigir_acesso_cliente($pdo, (int)$idCliente);
-    return (int)$idCliente;
+    $st = $pdo->prepare("SELECT id_cliente, id_empresa FROM `$tabela` WHERE `$colId` = ? LIMIT 1");
+    $st->execute([$id]);
+    $recurso = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$recurso) erro('Registro não encontrado.', 404);
+    if ((int)$recurso['id_empresa'] !== $tenant) erro('Acesso não permitido.', 403);
+    exigir_acesso_cliente($pdo, (int)$recurso['id_cliente']);
+    return (int)$recurso['id_cliente'];
 }
 
 /* ----------------------------------------------------------------------------
@@ -353,21 +355,12 @@ function salvar_arquivo(array $arquivo, string $prefixo): ?string {
     $dir = pasta_img();
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
 
-    $ext = pathinfo($arquivo['name'] ?? '', PATHINFO_EXTENSION);
-    $ext = $ext ? '.' . strtolower(preg_replace('/[^A-Za-z0-9]/', '', $ext)) : '';
-    $nome = $prefixo . $ext;
-
-    $destino = $dir . '/' . $nome;
-    $i = 1;
-    while (file_exists($destino)) {
-        $nome = $prefixo . '_' . $i . $ext;
-        $destino = $dir . '/' . $nome;
-        $i++;
-    }
-
-    $ok = is_uploaded_file($arquivo['tmp_name'])
-        ? move_uploaded_file($arquivo['tmp_name'], $destino)
-        : @rename($arquivo['tmp_name'], $destino);
+    $ext = strtolower(pathinfo($arquivo['name'] ?? '', PATHINFO_EXTENSION));
+    $extensoes = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'mp4', 'mov', 'webm', 'm4v',
+        'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'txt'];
+    $ext = in_array($ext, $extensoes, true) ? '.' . $ext : '.bin';
+    $nome = $prefixo . '_' . bin2hex(random_bytes(16)) . $ext;
+    $ok = move_uploaded_file($arquivo['tmp_name'], $dir . '/' . $nome);
 
     return $ok ? $nome : null;
 }
@@ -417,12 +410,9 @@ function so_colunas_existentes(PDO $pdo, string $tabela, array $dados): array {
 
 function inserir(PDO $pdo, string $tabela, array $dados): int {
 
-    if ($tabela === 'cliente' && !isset($dados['id_empresa'])) {
-        $dados['id_empresa'] = 1;
-    }
-
-    if ($tabela === 'usuario' && !isset($dados['id_empresa'])) {
-        $dados['id_empresa'] = 1;
+    if (tem_coluna($pdo, $tabela, 'id_empresa')) {
+        $dados['id_empresa'] = id_empresa_da_sessao();
+        if ($dados['id_empresa'] === null) erro('Sessão sem empresa vinculada.', 403);
     }
 
     $dados = so_colunas_existentes($pdo, $tabela, $dados);
@@ -447,7 +437,12 @@ function atualizar(PDO $pdo, string $tabela, array $dados, string $colChave, $va
     if (!$dados) return;
     $sets = implode(', ', array_map(fn($c) => "`$c` = ?", array_keys($dados)));
     $sql  = "UPDATE `$tabela` SET $sets WHERE `$colChave` = ?";
-    $pdo->prepare($sql)->execute(array_merge(array_values($dados), [$valChave]));
+    $params = array_merge(array_values($dados), [$valChave]);
+    if (tem_coluna($pdo, $tabela, 'id_empresa')) {
+        $sql .= ' AND id_empresa = ?';
+        $params[] = id_empresa_da_sessao();
+    }
+    $pdo->prepare($sql)->execute($params);
 }
 
 /* ----------------------------------------------------------------------------
@@ -489,10 +484,12 @@ function rede_para_front(string $rede): string {
 }
 
 function vincular_redes(PDO $pdo, string $tabelaPivot, string $colId, int $idEntidade, array $idsRede): void {
-    $pdo->prepare("DELETE FROM $tabelaPivot WHERE $colId = ?")->execute([$idEntidade]);
+    $empresa = id_empresa_da_sessao();
+    $pdo->prepare("DELETE FROM $tabelaPivot WHERE $colId = ? AND id_empresa = ?")
+        ->execute([$idEntidade, $empresa]);
     if (!$idsRede) return;
-    $ins = $pdo->prepare("INSERT INTO $tabelaPivot ($colId, id_rede_social) VALUES (?, ?)");
-    foreach ($idsRede as $idr) $ins->execute([$idEntidade, $idr]);
+    $ins = $pdo->prepare("INSERT INTO $tabelaPivot ($colId, id_rede_social, id_empresa) VALUES (?, ?, ?)");
+    foreach ($idsRede as $idr) $ins->execute([$idEntidade, $idr, $empresa]);
 }
 
 /* ----------------------------------------------------------------------------
@@ -660,24 +657,56 @@ function montar_fatura(array $f): array {
 /* ----------------------------------------------------------------------------
  * Notificações para a equipe
  * ------------------------------------------------------------------------- */
-function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, ?int $idPost = null): void {
-    if (!tem_tabela($pdo, 'notificacao') || !tem_tabela($pdo, 'usuario')) return;
+function escopo_notificacao(PDO $pdo, int $idUsuario): array {
+    $ids = ids_clientes_autorizados($pdo);
+    $empresa = id_empresa_da_sessao();
+    $sql = 'n.id_usuario = ? AND n.id_empresa = ?';
+    $params = [$idUsuario, $empresa];
 
-    $temIdClienteUsuario = tem_coluna($pdo, 'usuario', 'id_cliente');
-    $where = $temIdClienteUsuario ? "id_cliente IS NULL" : "1=1";
-    if (tem_coluna($pdo, 'usuario', 'ativo')) $where .= " AND ativo = 'S'";
-
-    try {
-        $eq = $pdo->query("SELECT id_usuario FROM usuario WHERE $where")->fetchAll(PDO::FETCH_COLUMN);
-    } catch (Throwable $e) {
-        return;
+    if (tem_coluna($pdo, 'notificacao', 'id_post')) {
+        $sql .= ' AND (n.id_post IS NULL';
+        if ($ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $sql .= " OR EXISTS (SELECT 1 FROM post p WHERE p.id_post = n.id_post
+                AND p.id_empresa = n.id_empresa AND p.id_cliente IN ($placeholders))";
+            $params = array_merge($params, $ids);
+        }
+        $sql .= ')';
     }
-    if (!$eq) return;
+    return [$sql, $params];
+}
 
-    $dadosBase = ["titulo" => $titulo, "mensagem" => $mensagem, "lida" => 'N'];
-    if (tem_coluna($pdo, 'notificacao', 'id_post')) $dadosBase["id_post"] = $idPost;
+function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, int $idPost): void {
+    if (!tem_tabela($pdo, 'notificacao')) return;
+    $empresa = id_empresa_da_sessao();
+    $st = $pdo->prepare('SELECT id_cliente FROM post WHERE id_post = ? AND id_empresa = ?');
+    $st->execute([$idPost, $empresa]);
+    $cliente = $st->fetchColumn();
+    if ($cliente === false || $empresa === null) return;
 
-    foreach ($eq as $idU) {
-        inserir($pdo, 'notificacao', array_merge(["id_usuario" => $idU], $dadosBase));
+    $temPerfil = tem_tabela($pdo, 'perfil') && tem_coluna($pdo, 'usuario', 'id_perfil');
+    $sql = 'SELECT u.id_usuario, u.id_empresa';
+    if ($temPerfil) $sql .= ', u.id_perfil, p.nome AS perfil';
+    $sql .= ' FROM usuario u';
+    if ($temPerfil) $sql .= ' LEFT JOIN perfil p ON p.id_perfil = u.id_perfil';
+    $sql .= ' WHERE u.id_empresa = ? AND u.id_cliente IS NULL';
+    if (tem_coluna($pdo, 'usuario', 'ativo')) $sql .= " AND u.ativo = 'S'";
+
+    $st = $pdo->prepare($sql);
+    $st->execute([$empresa]);
+    $dados = ['id_empresa' => $empresa, 'titulo' => $titulo, 'mensagem' => $mensagem, 'lida' => 'N'];
+    if (tem_coluna($pdo, 'notificacao', 'id_post')) $dados['id_post'] = $idPost;
+
+    $permissao = tem_tabela($pdo, 'usuario_cliente_permissao')
+        ? $pdo->prepare('SELECT 1 FROM usuario_cliente_permissao WHERE id_usuario = ? AND id_cliente = ?')
+        : null;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $destinatario) {
+        $idUsuario = (int)$destinatario['id_usuario'];
+        if (!in_array(saas_role_from_record($destinatario), ['MASTER_ADMIN', 'EMPRESA_ADMIN'], true)) {
+            if (!$permissao) continue;
+            $permissao->execute([$idUsuario, $cliente]);
+            if (!$permissao->fetchColumn()) continue;
+        }
+        inserir($pdo, 'notificacao', ['id_usuario' => $idUsuario] + $dados);
     }
 }

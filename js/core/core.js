@@ -2,7 +2,7 @@
 // Mantém API e arquivos no mesmo host da aplicação; evita que o ambiente de
 // desenvolvimento busque mídias em outra instalação.
 const API_BASE = new URL('api/', location.href).href;
-const IMG_BASE = new URL('api/src/img/', location.href).href;
+const IMG_BASE = new URL('api/arquivos/entregar.php', location.href).href;
 
 // Wrapper central de chamadas à API.
 // method: GET/POST | path: ex 'posts/listar.php' | data: objeto (POST=JSON) ou FormData
@@ -39,7 +39,7 @@ function qs(params) {
 function imgUrl(name) {
   if (!name) return '';
   if (/^https?:\/\//i.test(name) || /^data:/i.test(name)) return name;
-  return IMG_BASE + name;
+  return IMG_BASE + '?arquivo=' + encodeURIComponent(name).replace(/'/g, '%27');
 }
 const isVideo = media => !!media && (/^video\//i.test(media.type || '') || /\.(mp4|mov|webm|m4v)(?:$|[?#])/i.test(media.data || media.name || ''));
 

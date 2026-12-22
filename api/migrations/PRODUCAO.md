@@ -1,38 +1,40 @@
-# Execução manual no phpMyAdmin
+# Migration SaaS no Percona 5.7
 
-## Antes de começar
+O arquivo único de aplicação é `production_migration.sql`. Esta revisão
+passou na fixture sintética com MySQL 5.7.44. Ainda é necessário validar a importação no phpMyAdmin e a compatibilidade com o schema e o Percona da hospedagem antes de aplicar.
+Os arquivos `001_saas_*` são históricos e não integram a sequência abaixo.
 
-1. Confirmar que o banco selecionado é exatamente `age16937_agenciacode`.
-2. Exportar um backup completo pelo phpMyAdmin, incluindo estrutura, dados, triggers, views e eventos, se existirem.
-3. Baixar o arquivo `.sql` do backup e confirmar que ele pode ser aberto e que o tamanho é plausível.
-4. Guardar uma cópia fora do servidor.
-5. Confirmar uma janela de baixa utilização. A migration executa `ALTER TABLE` e vários `UPDATE`; pode bloquear ou aumentar o tempo de resposta.
-6. Não executar enquanto houver deploy ou manutenção concorrente.
+1. Confirme a versão 5.7 e as permissões para criar, executar e remover
+   procedures, criar e alterar tabelas e ler e atualizar os registros
+   envolvidos. Confirme que a versão do phpMyAdmin processa `DELIMITER`
+   ao importar um arquivo SQL.
+2. Faça backup completo e verifique a restauração num ambiente isolado.
+   Suspenda as escritas da aplicação e mantenha a janela de manutenção
+   até concluir a validação.
+3. Execute `production_preflight.sql`. Confirme as tabelas operacionais,
+   a identidade da Code4U no ID 1 e os resultados de execuções anteriores.
+   Guarde as contagens para comparação privada.
+4. Importe `production_migration.sql` inteiro. Se houver erro, guarde
+   a mensagem e investigue a causa antes de repetir. O preenchimento
+   de clientes e funcionários sem empresa só é automático em uma base
+   com um único tenant. Vínculos ambíguos exigem mapeamento prévio.
+5. Execute `production_post_validation.sql`. Aceite somente com a versão
+   registrada, contagens iguais ao preflight, Code4U no ID 1 com slug
+   `code4u`, empresa ativa e zero empresas inválidas ou relações
+   inconsistentes. Valide o login e as operações da aplicação antes de
+   reabrir as escritas.
 
-## Ordem
+## Interrupções e recuperação
 
-1. Executar `production_preflight.sql` e salvar todos os resultados.
-2. Se faltar tabela, houver conflito com `empresa.id_empresa = 1`, ou existirem registros inconsistentes, parar.
-3. Executar `production_migration.sql` por blocos, acompanhando cada resultado.
-4. Se um bloco falhar, parar e registrar o erro; não repetir cegamente o arquivo inteiro.
-5. Executar `production_post_validation.sql`.
-6. Comparar as contagens com o preflight.
-7. Testar login e leitura da aplicação antes de liberar o uso normal.
+DDL faz commit implícito e pode esperar por metadata locks no Percona 5.7.
+Se a procedure abortar depois de um ALTER, colunas e tabelas adicionadas
+podem permanecer. O backfill e o registro da versão estão na mesma
+transação InnoDB. A reexecução pula colunas presentes, valida os vínculos
+e preserva valores preenchidos. Inspecione o schema existente antes de
+retomar, especialmente tabelas de planos ou auditoria criadas por outra
+revisão. A procedure verifica a presença de suas colunas e deixa os
+índices, tipos e demais definições existentes para revisão no preflight.
 
-## Bloqueios e indisponibilidade
-
-`CREATE TABLE` e `ALTER TABLE` podem obter metadata locks. Os `UPDATE` podem bloquear linhas e consumir recursos conforme o volume. Não há garantia de transação única para DDL no MySQL/MariaDB; por isso o backup e a execução por blocos são obrigatórios.
-
-Se o banco for grande ou houver tráfego ativo, colocar a aplicação em manutenção reduz risco de dados mudarem durante o preenchimento. No mínimo, impedir cadastros/uploads durante os `UPDATE`.
-
-## Critério de aprovação
-
-- `empresa.id_empresa = 1` existe e representa a Code4U;
-- nenhuma tabela possui registros com `id_empresa IS NULL`;
-- não existem vínculos pai/filho inconsistentes;
-- nenhum usuário aponta para empresa inexistente;
-- contagens de dados permanecem iguais;
-- tabelas SaaS foram criadas;
-- aplicação continua respondendo após a migration.
-
-Não avançar para o isolamento das APIs até todos os critérios serem atendidos.
+Para reverter uma importação concluída, restaure o backup validado com
+escritas suspensas. Não remova colunas ou tabelas compartilhadas por script,
+pois elas podem ser anteriores à migration ou já conter dados válidos.

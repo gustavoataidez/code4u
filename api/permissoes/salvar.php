@@ -32,7 +32,14 @@ if ($ids) {
 }
 try {
     $pdo->beginTransaction();
-    $pdo->prepare('UPDATE usuario SET id_perfil = ? WHERE id_usuario = ?')->execute([$idPerfil, $idUsuario]);
+    $lock = $pdo->prepare('SELECT id_usuario FROM usuario WHERE id_usuario=? AND id_empresa=? AND id_cliente IS NULL FOR UPDATE');
+    $lock->execute([$idUsuario, $tenant]);
+    if (!$lock->fetchColumn()) {
+        $pdo->rollBack();
+        erro('Usuário da equipe não encontrado.', 404);
+    }
+    $pdo->prepare('UPDATE usuario SET id_perfil = ? WHERE id_usuario = ? AND id_empresa = ?')
+        ->execute([$idPerfil, $idUsuario, $tenant]);
     $pdo->prepare('DELETE FROM usuario_cliente_permissao WHERE id_usuario = ?')->execute([$idUsuario]);
     if ($ids) {
         $ins = $pdo->prepare('INSERT INTO usuario_cliente_permissao (id_usuario, id_cliente) VALUES (?, ?)');

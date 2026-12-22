@@ -32,15 +32,24 @@ WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_NAME IN ('empresa','plano','plano_funcionalidade','empresa_plano','auditoria_saas');
 
 -- 5) Quantidades atuais para comparação pós-migration.
-SELECT 'usuario' AS tabela, COUNT(*) AS total FROM usuario
-UNION ALL SELECT 'cliente', COUNT(*) FROM cliente
-UNION ALL SELECT 'post', COUNT(*) FROM post
-UNION ALL SELECT 'midia_post', COUNT(*) FROM midia_post
-UNION ALL SELECT 'story', COUNT(*) FROM story
-UNION ALL SELECT 'midia_story', COUNT(*) FROM midia_story
-UNION ALL SELECT 'relatorio', COUNT(*) FROM relatorio
-UNION ALL SELECT 'fatura', COUNT(*) FROM fatura
-UNION ALL SELECT 'notificacao', COUNT(*) FROM notificacao;
+SELECT 'empresa' AS tabela, COUNT(*) AS total FROM empresa
+UNION ALL SELECT 'cliente' AS tabela, COUNT(*) AS total FROM cliente
+UNION ALL SELECT 'usuario' AS tabela, COUNT(*) AS total FROM usuario
+UNION ALL SELECT 'post' AS tabela, COUNT(*) AS total FROM post
+UNION ALL SELECT 'story' AS tabela, COUNT(*) AS total FROM story
+UNION ALL SELECT 'relatorio' AS tabela, COUNT(*) AS total FROM relatorio
+UNION ALL SELECT 'fatura' AS tabela, COUNT(*) AS total FROM fatura
+UNION ALL SELECT 'midia_post' AS tabela, COUNT(*) AS total FROM midia_post
+UNION ALL SELECT 'midia_story' AS tabela, COUNT(*) AS total FROM midia_story
+UNION ALL SELECT 'comentario_post' AS tabela, COUNT(*) AS total FROM comentario_post
+UNION ALL SELECT 'post_rede_social' AS tabela, COUNT(*) AS total FROM post_rede_social
+UNION ALL SELECT 'story_rede_social' AS tabela, COUNT(*) AS total FROM story_rede_social
+UNION ALL SELECT 'onboarding_item' AS tabela, COUNT(*) AS total FROM onboarding_item
+UNION ALL SELECT 'briefing_resposta' AS tabela, COUNT(*) AS total FROM briefing_resposta
+UNION ALL SELECT 'feedback_cliente' AS tabela, COUNT(*) AS total FROM feedback_cliente
+UNION ALL SELECT 'sugestao_cliente' AS tabela, COUNT(*) AS total FROM sugestao_cliente
+UNION ALL SELECT 'anexo_sugestao' AS tabela, COUNT(*) AS total FROM anexo_sugestao
+UNION ALL SELECT 'notificacao' AS tabela, COUNT(*) AS total FROM notificacao;
 
 -- 6) Situação atual das colunas id_empresa, sem assumir que já existam.
 SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT
@@ -55,19 +64,7 @@ WHERE TABLE_SCHEMA = DATABASE()
   )
 ORDER BY TABLE_NAME;
 
--- 7) Verificar se o ID 1 já está ocupado, sem falhar se empresa ainda não existir.
-SET @sql = IF(
-  EXISTS (SELECT 1 FROM information_schema.TABLES
-          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'empresa'),
-  'SELECT id_empresa, nome, slug, status FROM empresa WHERE id_empresa = 1',
-  'SELECT NULL AS id_empresa, NULL AS nome, NULL AS slug, NULL AS status WHERE 1=0'
-);
-PREPARE stmt_preflight FROM @sql;
-EXECUTE stmt_preflight;
-DEALLOCATE PREPARE stmt_preflight;
-
--- Critérios para continuar:
--- - todas as tabelas operacionais esperadas existem;
--- - não há conflito conhecido com empresa.id_empresa = 1;
--- - o backup completo foi validado;
--- - a versão do servidor é compatível com InnoDB, JSON e prepared statements.
+-- 7) Funciona com o schema legado e com colunas de execuções anteriores.
+SELECT * FROM empresa WHERE id_empresa = 1;
+SHOW GRANTS;
+SHOW TABLES LIKE 'code4u_schema_migration';

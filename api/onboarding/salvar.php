@@ -12,13 +12,13 @@ if ($indice === null)    erro("indice é obrigatório.");
 try {
     if ($concluido) {
         $pdo->prepare(
-            "INSERT INTO onboarding_item (id_cliente, indice, concluido)
-             VALUES (?, ?, 'S')
-             ON DUPLICATE KEY UPDATE concluido = 'S'"
-        )->execute([$idCliente, $indice]);
+            "INSERT INTO onboarding_item (id_cliente, indice, concluido, id_empresa)
+             VALUES (?, ?, 'S', ?)
+             ON DUPLICATE KEY UPDATE concluido = IF(id_empresa = VALUES(id_empresa), 'S', concluido)"
+        )->execute([$idCliente, $indice, id_empresa_da_sessao()]);
     } else {
-        $pdo->prepare("DELETE FROM onboarding_item WHERE id_cliente = ? AND indice = ?")
-            ->execute([$idCliente, $indice]);
+        $pdo->prepare("DELETE FROM onboarding_item WHERE id_cliente = ? AND indice = ? AND id_empresa = ?")
+            ->execute([$idCliente, $indice, id_empresa_da_sessao()]);
     }
 } catch (Throwable $e) {
     falha($e, "Erro ao salvar onboarding.");

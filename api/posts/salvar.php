@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
 exigir_metodo('POST');
+exigir_equipe();
 $idPost     = id_para_int($_POST['id_post'] ?? null);
 $idCliente  = id_para_int($_POST['id_cliente'] ?? null);
 $redes      = campo_array('redes');
@@ -49,10 +50,10 @@ try {
         vincular_redes($pdo, 'post_rede_social', 'id_post', $idPost, $idsRede);
     // mídias
     $existentes = campo_array('midias_existentes');
-    $atuais = $pdo->prepare("SELECT id_midia_post, caminho_arquivo FROM midia_post WHERE id_post = ?");
-    $atuais->execute([$idPost]);
+    $atuais = $pdo->prepare("SELECT id_midia_post, caminho_arquivo FROM midia_post WHERE id_post = ? AND id_empresa = ?");
+    $atuais->execute([$idPost, id_empresa_da_sessao()]);
     $atuais = $atuais->fetchAll(PDO::FETCH_ASSOC);
-    $delMidia = $pdo->prepare("DELETE FROM midia_post WHERE id_midia_post = ?");
+    $delMidia = $pdo->prepare("DELETE FROM midia_post WHERE id_midia_post = ? AND id_empresa = ?");
     $mantidas = 0;
     $temOrdem = tem_coluna($pdo, 'midia_post', 'ordem');
     foreach ($atuais as $m) {
@@ -68,7 +69,7 @@ try {
                 }
             } elseif (($temOrdem ?? false) && $ordemMeta !== null) atualizar($pdo, 'midia_post', ['ordem' => $ordemMeta], 'id_midia_post', $m['id_midia_post']);
         }
-        else { $delMidia->execute([$m['id_midia_post']]); @unlink(pasta_img() . '/' . $m['caminho_arquivo']); }
+        else { $delMidia->execute([$m['id_midia_post'], id_empresa_da_sessao()]); }
     }
     $ordem = $mantidas;
     foreach (arquivos_de('midias') as $arq) {
@@ -87,9 +88,10 @@ try {
         foreach ($midiasMeta as $meta) {
             $orig = trim((string)($meta['duplicar_de'] ?? ''));
             if ($orig === '') continue;
-            $src = $pdo->prepare('SELECT caminho_arquivo,tipo FROM midia_post WHERE id_post=? AND caminho_arquivo=? LIMIT 1'); $src->execute([$idPost,$orig]); $row = $src->fetch(PDO::FETCH_ASSOC);
+            $src = $pdo->prepare('SELECT caminho_arquivo,tipo FROM midia_post WHERE id_post=? AND caminho_arquivo=? AND id_empresa=? LIMIT 1'); $src->execute([$idPost,$orig,id_empresa_da_sessao()]); $row = $src->fetch(PDO::FETCH_ASSOC);
             if (!$row || !is_file(pasta_img().'/'.$row['caminho_arquivo'])) continue;
-            $ext = pathinfo($row['caminho_arquivo'], PATHINFO_EXTENSION); $novo = 'post_'.$idPost.'_'.(++$ordem).($ext ? '.'.$ext : '');
+            if (basename($row['caminho_arquivo']) !== $row['caminho_arquivo'] || is_link(pasta_img().'/'.$row['caminho_arquivo'])) continue;
+            $ext = pathinfo($row['caminho_arquivo'], PATHINFO_EXTENSION); $novo = 'post_'.$idPost.'_'.(++$ordem).'_'.bin2hex(random_bytes(16)).($ext ? '.'.$ext : '');
             if (!copy(pasta_img().'/'.$row['caminho_arquivo'], pasta_img().'/'.$novo)) continue;
             $dupData = ['id_post'=>$idPost,'caminho_arquivo'=>$novo,'tipo'=>$row['tipo'],'legenda_slide'=>$meta['caption']??null,'conteudo_slide'=>$meta['content']??null];
             if (!tem_coluna($pdo, 'midia_post', 'ordem')) unset($dupData['ordem']);

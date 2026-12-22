@@ -7,11 +7,22 @@ $b=corpo_json(); $acao=$b['acao']??'editar'; $id=id_para_int($b['id_usuario']??n
 $nome=trim((string)($b['nome']??'')); $login=trim((string)($b['usuario']??'')); $senha=(string)($b['senha']??''); $perfil=id_para_int($b['id_perfil']??null);
 if ($acao==='excluir') {
   if ($id===null || $id===(int)(usuario_sessao()['id_usuario']??-1)) erro('Não é possível excluir este usuário.');
-  $st=$pdo->prepare('SELECT id_cliente FROM usuario WHERE id_usuario=? AND id_empresa=? LIMIT 1'); $st->execute([$id,$tenant]); $cliente=$st->fetchColumn();
-  if ($cliente === false) erro('Usuário não encontrado.', 404);
-  if ($cliente!==false && $cliente!==null) erro('Usuário de cliente não pode ser excluído.',403);
-  try { $pdo->beginTransaction(); $pdo->prepare('DELETE FROM usuario_cliente_permissao WHERE id_usuario=?')->execute([$id]); $pdo->prepare('DELETE FROM usuario WHERE id_usuario=? AND id_cliente IS NULL')->execute([$id]); $pdo->commit(); }
-  catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();falha($e,'Erro ao excluir usuário.');} responder();
+  try {
+      $pdo->beginTransaction();
+      $st = $pdo->prepare('SELECT id_usuario FROM usuario WHERE id_usuario=? AND id_empresa=? AND id_cliente IS NULL FOR UPDATE');
+      $st->execute([$id, $tenant]);
+      if (!$st->fetchColumn()) {
+          $pdo->rollBack();
+          erro('Usuário da equipe não encontrado.', 404);
+      }
+      $pdo->prepare('DELETE FROM usuario_cliente_permissao WHERE id_usuario=?')->execute([$id]);
+      $pdo->prepare('DELETE FROM usuario WHERE id_usuario=? AND id_empresa=? AND id_cliente IS NULL')->execute([$id, $tenant]);
+      $pdo->commit();
+  } catch (Throwable $e) {
+      if ($pdo->inTransaction()) $pdo->rollBack();
+      falha($e, 'Erro ao excluir usuário.');
+  }
+  responder();
 }
 if($nome===''||$login===''||$perfil===null) erro('Nome, usuário e perfil são obrigatórios.');
 $st=$pdo->prepare('SELECT 1 FROM perfil WHERE id_perfil=? LIMIT 1'); $st->execute([$perfil]); if(!$st->fetchColumn()) erro('Perfil não encontrado.');

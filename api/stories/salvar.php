@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
 exigir_metodo('POST');
+exigir_equipe();
 $idStory    = id_para_int($_POST['id_story'] ?? null);
 $idCliente  = id_para_int($_POST['id_cliente'] ?? null);
 $redes      = campo_array('redes');
@@ -24,14 +25,14 @@ try {
         vincular_redes($pdo, 'story_rede_social', 'id_story', $idStory, $idsRede);
 
     $existentes = campo_array('midias_existentes');
-    $atuais = $pdo->prepare("SELECT id_midia_story, caminho_arquivo FROM midia_story WHERE id_story = ?");
-    $atuais->execute([$idStory]);
+    $atuais = $pdo->prepare("SELECT id_midia_story, caminho_arquivo FROM midia_story WHERE id_story = ? AND id_empresa = ?");
+    $atuais->execute([$idStory, id_empresa_da_sessao()]);
     $atuais = $atuais->fetchAll(PDO::FETCH_ASSOC);
-    $delMidia = $pdo->prepare("DELETE FROM midia_story WHERE id_midia_story = ?");
+    $delMidia = $pdo->prepare("DELETE FROM midia_story WHERE id_midia_story = ? AND id_empresa = ?");
     $mantidas = 0;
     foreach ($atuais as $m) {
         if (in_array($m['caminho_arquivo'], $existentes, true)) $mantidas++;
-        else { $delMidia->execute([$m['id_midia_story']]); @unlink(pasta_img() . '/' . $m['caminho_arquivo']); }
+        else { $delMidia->execute([$m['id_midia_story'], id_empresa_da_sessao()]); }
     }
     $temOrdem = tem_coluna($pdo, 'midia_story', 'ordem');
     $ordem = $mantidas;
