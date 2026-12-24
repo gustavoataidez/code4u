@@ -1,0 +1,31 @@
+/* CLIENTS */
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:11px;}
+.ccard{background:var(--w);border:1.5px solid var(--b);border-radius:12px;padding:14px;cursor:pointer;}
+.ccard:hover{border-color:#18A89A;}
+.cinit{width:54px;height:54px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-family:'Montserrat',sans-serif;font-weight:900;font-size:22px;color:#fff;margin-bottom:8px;}
+.clogoimg{width:54px;height:54px;border-radius:11px;object-fit:contain;margin-bottom:8px;background:var(--w);border:1px solid var(--b);padding:4px;}
+.cname{font-weight:700;font-size:14px;margin-bottom:5px;}
+.cpass{font-size:11px;color:var(--ml);margin-bottom:5px;}
+.cpass code{background:var(--s2);padding:1px 5px;border-radius:4px;}
+.clink{font-size:11px;color:#18A89A;font-weight:600;margin-bottom:8px;cursor:pointer;}
+.cstats{display:flex;gap:12px;}
+.cstat{font-size:11px;color:var(--ml);}
+.cstat span{display:block;font-size:17px;font-weight:800;font-family:'Montserrat',sans-serif;color:var(--tx);}
+
+/* DRIVE */
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:9px;}
+.dfolder{background:var(--w);border:1.5px solid var(--b);border-radius:9px;padding:12px;text-align:center;cursor:pointer;}
+.dfolder:hover{border-color:#18A89A;}
+.dfolder.bib{border-color:#18A89A;background:rgba(24,168,154,.06);}
+.dfolder-ico{font-size:24px;margin-bottom:4px;}
+.dfolder-name{font-size:11px;font-weight:600;}
+.dfile{background:var(--w);border:1.5px solid var(--b);border-radius:9px;overflow:hidden;}
+.dfile:hover{border-color:#18A89A;}
+.dfile img{width:100%;height:80px;object-fit:cover;}
+.drivePreview{width:100%;height:100px;object-fit:cover;border:0;background:var(--s2)}.drivePdf{height:120px}.driveOther{height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:20px;color:var(--ml)}.driveOther span{font-size:10px;max-width:95%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.driveOther a{font-size:10px;color:#18A89A}
+.dfile-name{font-size:11px;font-weight:600;padding:5px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dup{border:2px dashed var(--b);border-radius:9px;padding:12px;text-align:center;cursor:pointer;background:var(--s2);position:relative;display:none;}
+.dup:hover{border-color:#18A89A;}
+.dup input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.dpath{font-size:13px;color:var(--ml);margin-bottom:11px;}
+.dpath .crumb{color:#18A89A;cursor:pointer;font-weight:600;}

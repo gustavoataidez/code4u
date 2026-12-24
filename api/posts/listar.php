@@ -13,11 +13,11 @@ $visaoCliente = ($_GET['visao_cliente'] ?? '') === '1';
 $idsPermitidos = ids_clientes_autorizados($pdo);
 if ($idsPermitidos !== null && !$idsPermitidos) responder(['posts' => []]);
 if ($idsPermitidos !== null) {
-    if ($idCliente !== null && !in_array($idCliente, $idsPermitidos, true)) erro('Acesso n«ªo permitido.', 403);
+    if ($idCliente !== null && !in_array($idCliente, $idsPermitidos, true)) erro('Acesso nÃ£o permitido.', 403);
     if (count($idsPermitidos) === 1) $idCliente = $idsPermitidos[0];
     if (id_cliente_da_sessao() !== null) $visaoCliente = true;
 }
-$sql = "SELECT p.* FROM post p INNER JOIN cliente c0 ON c0.id_cliente = p.id_cliente AND c0.IND_ATIVO = 'S' WHERE 1=1"; $params = [];
+$sql = "SELECT p.* FROM post p INNER JOIN cliente c0 ON c0.id_cliente = p.id_cliente AND c0.IND_ATIVO = 'S' AND p.id_empresa = c0.id_empresa WHERE 1=1"; $params = [];
 if ($idCliente !== null) { $sql .= " AND p.id_cliente = ?"; $params[] = $idCliente; }
 elseif ($idsPermitidos !== null) { $sql .= ' AND p.id_cliente IN (' . implode(',', array_fill(0, count($idsPermitidos), '?')) . ')'; $params = array_merge($params, $idsPermitidos); }
 if ($mes !== '' && preg_match('/^\d{4}-\d{2}$/', $mes)) { $sql .= " AND p.data_publicacao LIKE ?"; $params[] = $mes . '%'; }
@@ -27,4 +27,11 @@ $ordemTie = tem_coluna($pdo, 'post', 'ordem') ? ', p.ordem IS NULL, p.ordem ASC'
 $sql .= " ORDER BY p.data_publicacao IS NULL ASC, p.data_publicacao $direcao, p.horario $direcao$ordemTie, p.id_post $direcao LIMIT $limit OFFSET $offset";
 $st = $pdo->prepare($sql); $st->execute($params);
 $posts = array_map(fn($p) => montar_post($pdo, $p), $st->fetchAll(PDO::FETCH_ASSOC));
+if (id_cliente_da_sessao() !== null) {
+    foreach ($posts as &$post) {
+        unset($post['notes']);
+        $post['cms'] = array_values(array_filter($post['cms'], fn($comentario) => !$comentario['isT']));
+    }
+    unset($post);
+}
 responder(["posts" => $posts, "has_more" => count($posts) === $limit, "offset" => $offset]);

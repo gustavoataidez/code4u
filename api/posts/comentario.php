@@ -6,7 +6,7 @@ $body = corpo_json();
 $idPost = id_para_int($body['id_post'] ?? null);
 $autor  = trim($body['autor'] ?? '');
 $texto  = trim($body['texto'] ?? '');
-$interno= bool_para_sn($body['interno'] ?? true);
+$interno = id_cliente_da_sessao() === null ? bool_para_sn($body['interno'] ?? true) : 'N';
 if ($idPost === null) erro("id_post é obrigatório.");
 exigir_acesso_recurso($pdo, 'post', 'id_post', $idPost);
 if ($texto === '')    erro("Texto do comentário é obrigatório.");

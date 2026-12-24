@@ -1,0 +1,40 @@
+name: code4u-synthetic-dev
+services:
+  db:
+    image: mysql:5.7
+    platform: linux/amd64
+    environment:
+      MYSQL_DATABASE: code4u_synthetic
+      MYSQL_USER: code4u_dev
+      MYSQL_PASSWORD: dev-only-synthetic
+      MYSQL_ROOT_PASSWORD: dev-only-root-synthetic
+    volumes:
+      - synthetic-db:/var/lib/mysql
+      - ./seed.sql:/docker-entrypoint-initdb.d/01-dev.sql:ro
+    healthcheck:
+      test: [CMD, mysql, --host=127.0.0.1, --user=code4u_dev, --password=dev-only-synthetic, --database=code4u_synthetic, --execute=SELECT 1]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [synthetic]
+  app:
+    build:
+      context: ..
+      dockerfile: dev/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_NAME: code4u_synthetic
+      DB_USER: code4u_dev
+      DB_PASS: dev-only-synthetic
+    ports:
+      - "127.0.0.1:8084:80"
+    networks: [synthetic, web]
+networks:
+  synthetic:
+    internal: true
+  web: {}
+volumes:
+  synthetic-db:

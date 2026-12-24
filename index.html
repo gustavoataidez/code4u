@@ -4,8 +4,36 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Code4U Social Hub — Gestão de Mídias Sociais</title>
-<link rel="stylesheet" href="style8.css">
-<script src="js8.js"></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/auth.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/status-kanban.css">
+<link rel="stylesheet" href="css/modals-forms.css">
+<link rel="stylesheet" href="css/feed-comments.css">
+<link rel="stylesheet" href="css/agenda.css">
+<link rel="stylesheet" href="css/clients-drive.css">
+<link rel="stylesheet" href="css/onboarding-briefings.css">
+<link rel="stylesheet" href="css/responsive.css">
+<script src="js/core/core.js"></script>
+<script src="js/core/auth.js?v=20261224"></script>
+<script src="js/core/navigation.js?v=20261224"></script>
+<script src="js/core/selects.js"></script>
+<script src="js/modules/kanban.js"></script>
+<script src="js/modules/stories.js"></script>
+<script src="js/modules/feed.js"></script>
+<script src="js/modules/agenda.js"></script>
+<script src="js/modules/clients.js"></script>
+<script src="js/modules/posts.js"></script>
+<script src="js/modules/client-modal.js"></script>
+<script src="js/modules/approval.js"></script>
+<script src="js/modules/drive.js"></script>
+<script src="js/modules/onboarding.js"></script>
+<script src="js/modules/briefings.js"></script>
+<script src="js/modules/contracts.js"></script>
+<script src="js/modules/reports.js"></script>
+<script src="js/modules/invoices.js"></script>
+<script src="js/modules/notifications.js"></script>
+<script src="js/main.js"></script>
 <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('c4u_theme')||'claro');}catch(e){}</script>
 <!-- Favicon padrão -->
   <link rel="icon" type="image/png" href="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png">
@@ -359,7 +387,7 @@
 <!-- MODAL FEED CELL -->
 <div class="mo" id="moUser">
 <div class="md" style="width:400px;"><div class="mdHdr"><div class="mdTitle" id="moUserT">Novo usuário</div><button class="mdClose" onclick="closeMo('moUser')">×</button></div>
-<div class="fd"><label>Nome</label><input id="userNameField" type="text"></div><div class="fd"><label>Usuário</label><input id="uLogin" type="text" autocomplete="off"></div><div class="fd"><label>Senha <span id="uPassHint" style="color:var(--ml)"></span></label><input id="uPass" type="password" autocomplete="new-password"></div><div class="fd"><label>Perfil</label><select id="uProfile"></select></div><div id="uErr" style="color:#b45309;font-size:12px;min-height:18px"></div>
+<div class="fd"><label>Nome</label><input id="userNameField" type="text"></div><div class="fd"><label>Usuário</label><input id="uLogin" type="text" autocomplete="off"></div><div class="fd"><label>Senha <span id="uPassHint" style="color:var(--ml)"></span></label><input id="uPass" type="password" autocomplete="new-password"></div><div class="fd" id="uEmpresaWrap" style="display:none;"><label>Empresa</label><select id="uEmpresa" onchange="syncTeamUserProfileOptions()"></select></div><div class="fd"><label>Perfil</label><select id="uProfile"></select></div><div id="uErr" style="color:#b45309;font-size:12px;min-height:18px"></div>
 <div class="mdFtr"><button class="btn" onclick="closeMo('moUser')">Cancelar</button><button class="btn ac" onclick="submitTeamUser()">Salvar</button></div></div></div>
 
 <!-- MODAL FEED CELL -->

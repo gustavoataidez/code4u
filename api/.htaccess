@@ -1,0 +1,3 @@
+# Uploads são servidos pela API, que valida a titularidade.
+RewriteEngine On
+RewriteRule ^src/img(?:/|$) - [F,L,NC]
