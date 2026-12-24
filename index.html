@@ -15,8 +15,8 @@
 <link rel="stylesheet" href="css/onboarding-briefings.css">
 <link rel="stylesheet" href="css/responsive.css">
 <script src="js/core/core.js"></script>
-<script src="js/core/auth.js"></script>
-<script src="js/core/navigation.js"></script>
+<script src="js/core/auth.js?v=20261224"></script>
+<script src="js/core/navigation.js?v=20261224"></script>
 <script src="js/core/selects.js"></script>
 <script src="js/modules/kanban.js"></script>
 <script src="js/modules/stories.js"></script>
@@ -387,7 +387,7 @@
 <!-- MODAL FEED CELL -->
 <div class="mo" id="moUser">
 <div class="md" style="width:400px;"><div class="mdHdr"><div class="mdTitle" id="moUserT">Novo usuário</div><button class="mdClose" onclick="closeMo('moUser')">×</button></div>
-<div class="fd"><label>Nome</label><input id="userNameField" type="text"></div><div class="fd"><label>Usuário</label><input id="uLogin" type="text" autocomplete="off"></div><div class="fd"><label>Senha <span id="uPassHint" style="color:var(--ml)"></span></label><input id="uPass" type="password" autocomplete="new-password"></div><div class="fd"><label>Perfil</label><select id="uProfile"></select></div><div id="uErr" style="color:#b45309;font-size:12px;min-height:18px"></div>
+<div class="fd"><label>Nome</label><input id="userNameField" type="text"></div><div class="fd"><label>Usuário</label><input id="uLogin" type="text" autocomplete="off"></div><div class="fd"><label>Senha <span id="uPassHint" style="color:var(--ml)"></span></label><input id="uPass" type="password" autocomplete="new-password"></div><div class="fd" id="uEmpresaWrap" style="display:none;"><label>Empresa</label><select id="uEmpresa" onchange="syncTeamUserProfileOptions()"></select></div><div class="fd"><label>Perfil</label><select id="uProfile"></select></div><div id="uErr" style="color:#b45309;font-size:12px;min-height:18px"></div>
 <div class="mdFtr"><button class="btn" onclick="closeMo('moUser')">Cancelar</button><button class="btn ac" onclick="submitTeamUser()">Salvar</button></div></div></div>
 
 <!-- MODAL FEED CELL -->

@@ -65,13 +65,19 @@ async function doLogin() {
   }
 }
 function roleFromPerfil(perfil) {
-  if (perfil === 'ADM') return 'admin';
-  if (perfil === 'SOCIALMEDIA') return 'content';
-  if (perfil === 'DESIGNER') return 'designer';
+  const p = (perfil || '').toUpperCase();
+  if (p === 'ADMIN_MASTER' || p === 'MASTER_ADMIN' || p === 'ADM' || p === 'ADMIN' || p === 'EMPRESA_ADMIN') return 'admin';
+  if (p === 'SOCIALMEDIA') return 'content';
+  if (p === 'DESIGNER') return 'designer';
   return 'content';
 }
 function roleFromUser(usuario) {
-  return Number(usuario?.id_perfil) === 1 ? 'admin' : roleFromPerfil((usuario?.perfil || '').toUpperCase());
+  const saasRole = (usuario?.saas_role || usuario?._saas_role || '').toUpperCase();
+  if (saasRole === 'MASTER_ADMIN' || saasRole === 'EMPRESA_ADMIN') return 'admin';
+  if (saasRole === 'MASTER_FUNCIONARIO' || saasRole === 'EMPRESA_FUNCIONARIO') {
+    return (usuario?.perfil || '').toUpperCase() === 'DESIGNER' ? 'designer' : 'content';
+  }
+  return roleFromPerfil(usuario?.perfil || '');
 }
 function toggleUserMenu() {
   if (!CU || CU.role !== 'admin') return;

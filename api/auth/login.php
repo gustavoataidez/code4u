@@ -51,6 +51,11 @@ if ($temEmpresa && !empty($u['id_empresa']) && tem_tabela($pdo, 'empresa')) {
     if ($empresa === null) erro('Empresa não encontrada.', 403);
 }
 
+$saasRole = saas_role_from_record($u);
+$frontRole = in_array($saasRole, ['MASTER_ADMIN', 'EMPRESA_ADMIN'], true)
+    ? 'admin'
+    : role_de_perfil($u['perfil'] ?? null);
+
 if ($temIdCliente && !empty($u['id_cliente'])) {
     $usuario = [
         "id_usuario" => (int)$u['id_usuario'],
@@ -59,16 +64,21 @@ if ($temIdCliente && !empty($u['id_cliente'])) {
         "perfil"     => "CLIENTE",
         "id_perfil"  => isset($u['id_perfil']) ? (int)$u['id_perfil'] : null,
         "id_cliente" => "c" . (int)$u['id_cliente'],
+        "id_empresa" => $idEmpresa,
+        "saas_role"  => $saasRole,
     ];
 } else {
     $usuario = [
         "id_usuario" => (int)$u['id_usuario'],
         "usuario"    => $u['usuario'],
         "nome"       => $u['nome'],
-        "perfil"     => $u['perfil'] ?? 'ADM',
+        "perfil"     => $u['perfil'] ?? 'FUNCIONARIO',
+        "perfil_label" => nome_perfil_exibicao($u['perfil'] ?? null),
         "id_perfil"  => isset($u['id_perfil']) ? (int)$u['id_perfil'] : null,
+        "id_empresa" => $idEmpresa,
         "empresa"    => $empresa,
-        "cor"        => cor_de_perfil($u['perfil'] ?? 'ADM'),
+        "cor"        => cor_de_perfil($u['perfil'] ?? null),
+        "saas_role"  => $saasRole,
     ];
 }
 
@@ -77,8 +87,8 @@ $_SESSION['usuario'] = array_merge($usuario, [
     "_id_cliente_int" => ($temIdCliente && !empty($u['id_cliente'])) ? (int)$u['id_cliente'] : null,
     "_id_empresa"     => $u['id_empresa'] ?? null,
     "_id_perfil"      => isset($u['id_perfil']) ? (int)$u['id_perfil'] : null,
-    "_role"           => ((int)($u['id_perfil'] ?? 0) === 1) ? 'admin' : role_de_perfil($u['perfil'] ?? 'ADM'),
-    "_saas_role"      => saas_role_from_record($u),
+    "_role"           => $frontRole,
+    "_saas_role"      => $saasRole,
 ]);
 
 responder(["usuario" => $usuario]);

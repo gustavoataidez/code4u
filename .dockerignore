@@ -17,3 +17,6 @@ api/src/**
 !dev/media-a.txt
 !dev/media-b.txt
 api/database.local.php
+
+api/src/img/*
+!api/src/img/.gitkeep

@@ -18,11 +18,15 @@ if (DEBUG) {
 }
 
 if (session_status() === PHP_SESSION_NONE) {
+    $host = strtolower(explode(':', (string)($_SERVER['HTTP_HOST'] ?? ''))[0]);
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    $isLocalHttp = !$isHttps && in_array($host, ['127.0.0.1', 'localhost'], true);
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
         'domain'   => '',
-        'secure'   => true,
+        'secure'   => !$isLocalHttp,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -127,16 +131,54 @@ function papel_saas_da_sessao(): ?string {
     return $u['_saas_role'] ?? $u['saas_role'] ?? null;
 }
 
+function usuario_master(): bool {
+    return id_cliente_da_sessao() === null
+        && papel_saas_da_sessao() === 'MASTER_ADMIN'
+        && id_empresa_da_sessao() === 1;
+}
+
+function perfil_eh_master(?string $perfil): bool {
+    return in_array(strtoupper(trim((string)$perfil)), ['ADMIN_MASTER', 'MASTER_ADMIN', 'ADM'], true);
+}
+
+function perfil_eh_admin_empresa(?string $perfil): bool {
+    return in_array(strtoupper(trim((string)$perfil)), ['ADMIN', 'EMPRESA_ADMIN'], true);
+}
+
+function perfil_eh_funcionario(?string $perfil): bool {
+    return in_array(strtoupper(trim((string)$perfil)), ['FUNCIONARIO', 'MASTER_FUNCIONARIO', 'EMPRESA_FUNCIONARIO', 'SOCIALMEDIA', 'DESIGNER'], true);
+}
+
+function nome_perfil_exibicao(?string $perfil): string {
+    if (perfil_eh_master($perfil)) return 'Admin Master';
+    if (perfil_eh_admin_empresa($perfil)) return 'Admin';
+    if (strtoupper(trim((string)$perfil)) === 'CLIENTE') return 'Cliente';
+    return 'Funcionário';
+}
+
+function perfil_saas_permitido_para_sessao(string $nomePerfil, ?int $idEmpresaAlvo = null): bool {
+    if (perfil_eh_master($nomePerfil)) {
+        return usuario_master() && $idEmpresaAlvo === 1;
+    }
+    return perfil_eh_admin_empresa($nomePerfil) || perfil_eh_funcionario($nomePerfil);
+}
+
 function saas_role_from_record(array $u): string {
     if (!empty($u['id_cliente'])) return 'CLIENTE';
 
     $empresa = (int)($u['id_empresa'] ?? 0);
     $perfil = strtoupper(trim((string)($u['perfil'] ?? '')));
-    $adminLegado = (int)($u['id_perfil'] ?? 0) === 1 && $perfil === 'ADM';
+    $adminMaster = in_array($perfil, ['ADMIN_MASTER', 'MASTER_ADMIN'], true)
+        || ((int)($u['id_perfil'] ?? 0) === 1 && $perfil === 'ADM');
+    $adminEmpresa = perfil_eh_admin_empresa($perfil);
+
     if ($empresa === 1) {
-        return $perfil === 'MASTER_ADMIN' || $adminLegado ? 'MASTER_ADMIN' : 'MASTER_FUNCIONARIO';
+        if ($adminMaster) return 'MASTER_ADMIN';
+        if ($adminEmpresa) return 'EMPRESA_ADMIN';
+        return 'MASTER_FUNCIONARIO';
     }
-    return $perfil === 'EMPRESA_ADMIN' ? 'EMPRESA_ADMIN' : 'EMPRESA_FUNCIONARIO';
+    if ($adminEmpresa) return 'EMPRESA_ADMIN';
+    return 'EMPRESA_FUNCIONARIO';
 }
 
 function exigir_master(): array {
@@ -316,20 +358,16 @@ function bool_para_sn($v): string {
 }
 
 function role_de_perfil(?string $perfil): string {
-    switch ($perfil) {
-        case 'ADM':        return 'admin';
-        case 'SOCIALMEDIA':return 'content';
-        case 'DESIGNER':   return 'designer';
-        default:           return 'content';
-    }
+    if (perfil_eh_master($perfil) || perfil_eh_admin_empresa($perfil)) return 'admin';
+    if (strtoupper(trim((string)$perfil)) === 'DESIGNER') return 'designer';
+    return 'content';
 }
 function cor_de_perfil(?string $perfil): string {
-    switch ($perfil) {
-        case 'ADM':        return '#18A89A';
-        case 'SOCIALMEDIA':return '#2563eb';
-        case 'DESIGNER':   return '#a855f7';
-        default:           return '#0e7a70';
-    }
+    if (perfil_eh_master($perfil)) return '#18A89A';
+    if (perfil_eh_admin_empresa($perfil)) return '#0e7a70';
+    if (strtoupper(trim((string)$perfil)) === 'DESIGNER') return '#a855f7';
+    if (strtoupper(trim((string)$perfil)) === 'SOCIALMEDIA') return '#2563eb';
+    return '#2563eb';
 }
 
 function fatura_status_para_front(?string $banco): string {
