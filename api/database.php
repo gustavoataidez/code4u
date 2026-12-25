@@ -22,7 +22,8 @@ try {
         PDO::ERRMODE_EXCEPTION
     );
     define('DATABASE_DISPONIVEL', true);
-} catch(Exception $e){
+} catch (Throwable $e) {
+    error_log('[DATABASE] ' . $e->getMessage());
     define('DATABASE_DISPONIVEL', false);
 }
 ?>
