@@ -49,6 +49,7 @@ jobs:
             **/.git*
             **/.git*/**
             **/.github/**
+            **/dev/Code4U_Parte1_Percona57.sql
             **/.DS_Store
             **/api/config.local.php
             **/api/src/img/**
