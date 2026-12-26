@@ -22,7 +22,7 @@ if ($idCliente !== null) { $sql .= " AND p.id_cliente = ?"; $params[] = $idClien
 elseif ($idsPermitidos !== null) { $sql .= ' AND p.id_cliente IN (' . implode(',', array_fill(0, count($idsPermitidos), '?')) . ')'; $params = array_merge($params, $idsPermitidos); }
 if ($mes !== '' && preg_match('/^\d{4}-\d{2}$/', $mes)) { $sql .= " AND p.data_publicacao LIKE ?"; $params[] = $mes . '%'; }
 if ($periodo !== 'all') $sql .= " AND (p.data_publicacao IS NULL OR p.data_publicacao >= DATE_SUB(CURDATE(), INTERVAL 30 DAY))";
-if ($visaoCliente) { $sql .= " AND p.status <> 'EM_DESENVOLVIMENTO'"; }
+if ($visaoCliente) { $sql .= " AND p.status <> 'EM_DESENVOLVIMENTO' AND NOT (p.status='AGUARDANDO_APROVACAO' AND p.aprovacao='N')"; }
 $ordemTie = tem_coluna($pdo, 'post', 'ordem') ? ', p.ordem IS NULL, p.ordem ASC' : '';
 $sql .= " ORDER BY p.data_publicacao IS NULL ASC, p.data_publicacao $direcao, p.horario $direcao$ordemTie, p.id_post $direcao LIMIT $limit OFFSET $offset";
 $st = $pdo->prepare($sql); $st->execute($params);

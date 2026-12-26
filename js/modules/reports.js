@@ -6,6 +6,7 @@ async function loadReports(filters) {
 let pendRptFile = null, editRid = null;
 async function openRptModal() {
   fillSelects(); editRid = null; pendRptFile = null;
+  document.getElementById('rResumo').value = '';
   document.getElementById('rFname').textContent = '';
   document.getElementById('rCli').value = ''; document.getElementById('rType').value = 'social';
   document.getElementById('rMonth').value = curMonth();
@@ -28,6 +29,7 @@ async function renderRptList() {
 async function editRpt(id) {
   const list = await loadReports({}); const r = list.find(x => x.id === id); if (!r) return;
   editRid = id; pendRptFile = null;
+  document.getElementById('rResumo').value = r.resumo || '';
   document.getElementById('rCli').value = r.cid; document.getElementById('rType').value = r.type;
   document.getElementById('rMonth').value = r.month; document.getElementById('rFname').textContent = r.name || '';
 }
@@ -44,6 +46,7 @@ async function saveRpt() {
   if (!editRid && !pendRptFile) { toast('Selecione um arquivo.', 'warn'); return; }
   const fdata = new FormData();
   fdata.append('id_cliente', cid); fdata.append('tipo', type); fdata.append('mes', month);
+  fdata.append('resumo', document.getElementById('rResumo').value);
   if (editRid) fdata.append('id_relatorio', editRid);
   if (pendRptFile) fdata.append('arquivo', pendRptFile);
   const r = await persist('relatorios/salvar.php', 'POST', fdata);
@@ -67,10 +70,27 @@ async function renderRptTab() {
 async function renderPRpts() {
   if (!CCID) return; const cr = (await loadReports({ id_cliente: CCID })).sort((a, b) => b.month.localeCompare(a.month));
   const con = document.getElementById('pRptContent'); if (!con) return;
-  if (!cr.length) { con.innerHTML = '<div class="empty"><div class="empty-ico">📊</div>Nenhum relatório.</div>'; return; }
+  if (!cr.length) { con.innerHTML = tr('Nenhum relatório.','No reports available.'); return; }
   con.innerHTML = cr.map(r => {
-    const [y, m] = r.month.split('-'); const ml = new Date(y, m - 1, 1).toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+    const [y, m] = r.month.split('-'); const ml = new Date(y, m - 1, 1).toLocaleString(portalLocale(), { month: 'long', year: 'numeric' });
     const url = imgUrl(r.file); const isPdf = /\.pdf$/i.test(r.file || '');
-    return `<div class="ritem" style="cursor:pointer;" onclick="${isPdf ? `openLightbox('${url}',false,true)` : `window.open('${url}','_blank')`}"><div class="rico">${r.type === 'social' ? '📱' : '📈'}</div><div class="rinfo"><div class="rname">${r.type === 'social' ? 'Social Media' : 'Tráfego Pago'} — ${ml.charAt(0).toUpperCase() + ml.slice(1)}</div><div class="rmeta">${esc(r.name || '')}</div></div><a class="rdl" href="${url}" download="${esc(r.name || '')}" onclick="event.stopPropagation()">⬇ Baixar</a></div>`;
+    const survey = `<form class="feedbackForm" onsubmit="avaliarRelatorio(event,'${r.id}')">
+      <label>${tr('Satisfação com o mês, de 0 a 10','Monthly satisfaction, from 0 to 10')}
+        <input type="number" name="nota" min="0" max="10" step="1" required value="${r.nota ?? ''}">
+      </label><button class="btn">${tr('Enviar avaliação','Submit rating')}</button>
+    </form>`;
+    return survey + `<div class="ritem" data-aviso="${Number(r.id.slice(3))}" style="cursor:pointer;" onclick="marcarRelatorioAberto('${r.id}');${isPdf ? `openLightbox('${url}',false,true)` : `window.open('${url}','_blank')`}"><div class="rico">${r.type === 'social' ? '📱' : '📈'}</div><div class="rinfo"><div class="rname">${r.type === 'social' ? 'Social Media' : tr('Tráfego Pago','Paid advertising')} — ${ml.charAt(0).toUpperCase() + ml.slice(1)}</div><div class="rmeta">${esc(r.name || '')}</div></div><a class="rdl" href="${url}" download="${esc(r.name || '')}" onclick="event.stopPropagation();marcarRelatorioAberto('${r.id}')">⬇ ${tr('Baixar','Download')}</a></div>`;
   }).join('');
+  focusPortalItem('relatorios');
+}
+
+async function avaliarRelatorio(event, id) {
+  event.preventDefault();
+  const nota = Number(event.currentTarget.elements.nota.value);
+  const response = await persist('relatorios/satisfacao.php', 'POST', { id_relatorio: id, nota });
+  if (response.sucesso) toast(tr('Avaliação registrada.','Rating saved.'));
+}
+
+function marcarRelatorioAberto(id) {
+  if (CCID) api('relatorios/abrir.php','POST',{ id_relatorio:id },true);
 }

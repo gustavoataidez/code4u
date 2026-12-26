@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+const base = 'http://127.0.0.1:' + (process.env.CODE4U_DEV_PORT || 8084) + '/api/';
+async function call(path,body,cookie,expected=200) {
+  const res = await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(cookie?{cookie}:{})},body:body ? JSON.stringify(body) : undefined});
+  const data = await res.json();
+  assert.equal(res.status,expected,path+' '+(data.erro||''));
+  return {data,cookie:res.headers.getSetCookie().at(-1)?.split(';')[0]};
+}
+const login = async usuario => (await call('auth/login.php',{usuario,senha:'dev-only-login'})).cookie;
+const admin = await login('master-admin');
+const portal = await login('cliente-a');
+const other = await login('empresa-admin');
+const rule = {acao:'configurar',id_cliente:11,multa:2,juros:1,base_dias:30};
+const path = 'financeiro/encargos.php';
+await call(path,rule,portal,403);
+await call(path,rule,other,403);
+await call(path,{...rule,juros:-1},admin,400);
+await call(path,rule,admin);
+const list = async () => (await call('faturas/listar.php',null,portal)).data.faturas;
+assert.equal((await list()).find(i=>i.id==='inv1').regra,null);
+const {data:{fatura}} = await call('faturas/salvar.php',{id_cliente:11,mes:'2025-01',valor:100,vencimento:'2025-01-10'},admin);
+const invoice = async () => (await list()).find(i=>i.id===fatura.id);
+const first = await invoice();
+assert.equal(first.encargos.multa,2);
+assert.equal(first.encargos.juros,Math.round(first.encargos.dias/30*100)/100);
+await call(path,{...rule,multa:0,juros:0},admin);
+assert.deepEqual((await invoice()).encargos,first.encargos);
+await call(path,{...rule,acao:'aplicar',id_fatura:fatura.id,multa:0,juros:0},admin);
+assert.equal((await invoice()).encargos.total,100);
+await call(path,{id_cliente:11,acao:'desativar'},admin);
+await call('faturas/status.php',{id_fatura:fatura.id,status:'pago'},admin);
+await call(path,{...rule,acao:'aplicar',id_fatura:fatura.id},admin,409);
+await call('notificacoes/assinatura.php',{acao:'assinar',endpoint:'https://example.test/push'},portal,400);
+await call('notificacoes/assinatura.php',{acao:'assinar',endpoint:'https://fcm.googleapis.com/fcm/send/dev'},portal,503);
+await call('notificacoes/assinatura.php',null,admin,403);
+console.log('Encargos, isolamento, preservação de regras e bloqueio de push sem chaves verificados.');

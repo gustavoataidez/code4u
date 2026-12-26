@@ -43,8 +43,8 @@ function imgUrl(name) {
 }
 const isVideo = media => !!media && (/^video\//i.test(media.type || '') || /\.(mp4|mov|webm|m4v)(?:$|[?#])/i.test(media.data || media.name || ''));
 
-// Logo da agência: ajuste o nome do arquivo conforme o que estiver salvo em src/img/ no servidor.
-const LOGO = imgUrl('logo-code4u.png');
+// Marca local compartilhada pelas telas do aplicativo.
+const LOGO = new URL('brand/code4u-192.png', location.href).href;
 ['aLogo', 'appLogo', 'pc4uLogo', 'apubLogo'].forEach(id => { const e = document.getElementById(id); if (e) e.src = LOGO; });
 
 // ── ESTADO EM MEMÓRIA (populado via API) ───────────────────────────────
@@ -108,9 +108,34 @@ applyTheme((function () { try { return localStorage.getItem('c4u_theme') || 'cla
 
 // ── HELPERS ───────────────────────────────────────────────────────────
 const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-const fd = d => { if (!d) return '—'; const [y, m, day] = d.split('-'); return `${day}/${m}/${y}`; };
-const fdt = iso => { const d = new Date(iso); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
-const sl = s => ({ desenvolvimento: 'Em desenv.', criacao: 'Em criação', aprovacao: 'Aguardando', alteracao: 'Alteração', aprovado: 'Aprovado', agendar: 'Agendar', agendado: 'Agendado', publicado: 'Publicado' })[s] || s;
+const fd = d => { if (!d) return '—'; const [y, m, day] = d.split('-'); return portalLocale() === 'en-US' ? `${m}/${day}/${y}` : `${day}/${m}/${y}`; };
+function portalLocale() {
+  return CCID && clients.find(c => c.id === CCID)?.idioma === 'en' ? 'en-US' : 'pt-BR';
+}
+function fdt(iso) {
+  if (!iso || !Number.isFinite(new Date(iso).getTime())) return "—";
+  const client = CCID && clients.find(c => c.id === CCID);
+  return new Intl.DateTimeFormat(portalLocale(), {
+    timeZone: client?.fuso || 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
+  }).format(new Date(iso));
+}
+function publicationTime(post) {
+  const client = clients.find(c => c.id === post.cid);
+  if (!post.date || !post.time) return fd(post.date);
+  const date = new Date(post.date + 'T' + post.time + '-03:00');
+  if (!Number.isFinite(date.getTime())) return fd(post.date);
+  const format = timeZone => new Intl.DateTimeFormat(portalLocale(), {
+    timeZone, dateStyle: 'short', timeStyle: 'short',
+  }).format(date);
+  const zone = client?.fuso || 'America/Sao_Paulo';
+  if (CCID) return format(zone);
+  const local = format('America/Sao_Paulo');
+  return zone === 'America/Sao_Paulo' ? local : local + ' · ' + format(zone) + ' (' + zone + ')';
+}
+const sl = s => (portalLocale() === 'en-US' ? {
+  desenvolvimento:'Draft', criacao:'In progress', aprovacao:'Pending', alteracao:'Changes requested',
+  aprovado:'Approved', agendar:'To schedule', agendado:'Scheduled', publicado:'Published',
+} : { desenvolvimento: 'Em desenv.', criacao: 'Em criação', aprovacao: 'Aguardando', alteracao: 'Alteração', aprovado: 'Aprovado', agendar: 'Agendar', agendado: 'Agendado', publicado: 'Publicado' })[s] || s;
 const curMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`; };
 const toast = (msg, type = 'ok') => { const e = document.createElement('div'); e.className = `toast ${type}`; e.textContent = msg; document.getElementById('tcnt').appendChild(e); setTimeout(() => e.remove(), 3000); };
 const closeMo = id => document.getElementById(id).classList.remove('open');

@@ -20,3 +20,12 @@ api/database.local.php
 
 api/src/img/*
 !api/src/img/.gitkeep
+!dev/approval.txt
+!dev/approval-card2.txt
+!manifest.webmanifest
+!sw.js
+!brand/
+!brand/code4u-*.png
+
+!vendor/
+!vendor/**

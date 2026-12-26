@@ -1,11 +1,11 @@
 // ── PORTAL APPROVAL ───────────────────────────────────────────────────
 function apMediaHtml(m, elId) {
-  if (!m) return '<div class="apImgPh">🖼️</div>';
+  if (!m || !(isVideo(m) || m.type?.startsWith('image/'))) return `<div id="${elId || ''}" class="apImgPh">${tr('Sem prévia disponível','Preview unavailable')}</div>`;
   const isVid = isVideo(m);
   const url = imgUrl(m.data);
   return isVid
-    ? `<video id="${elId}" class="apImg" src="${url}" style="width:100%;object-fit:cover;cursor:pointer;" controls playsinline preload="metadata" onclick="event.stopPropagation();openLightbox('${url}',true)"></video>`
-    : `<img id="${elId}" class="apImg" src="${url}" style="width:100%;object-fit:cover;cursor:pointer;" onclick="openLightbox('${url}',false)" alt="">`;
+    ? `<video id="${elId}" class="apImg" src="${url}" onerror="this.replaceWith(document.createTextNode('Vídeo indisponível'))" style="width:100%;object-fit:cover;cursor:pointer;" controls playsinline preload="metadata" onclick="event.stopPropagation();openLightbox('${url}',true)"></video>`
+    : `<img id="${elId}" class="apImg" src="${url}" onerror="this.replaceWith(document.createTextNode('Prévia indisponível'))" style="width:100%;object-fit:cover;cursor:pointer;" onclick="openLightbox('${url}',false)" alt="">`;
 }
 function openLightbox(url, isVideo, isPdf) {
   let lb = document.getElementById('mediaLightbox');
@@ -52,33 +52,36 @@ function goApTab(t, btn) {
 }
 async function renderPApproval() {
   if (!CCID) return;
+  const en = portalLocale() === 'en-US';
   const allPosts = await loadPosts({ id_cliente: CCID });
-  const pend = allPosts.filter(p => p.status === 'aprovacao');
+  const pend = allPosts.filter(p => p.status === 'aprovacao' && p.ap === 'client');
+  document.getElementById('mobilePending').textContent = pend.length || '';
   window._apMedia = {}; pend.forEach(p => { window._apMedia[p.id] = p.media || []; });
   const con = document.getElementById('apList');
   con.innerHTML = `<div id="apSubNav" style="display:flex;gap:8px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--b);">
-    <button class="apTabBtn active" style="background:#18A89A;color:#fff;border-color:#18A89A;" onclick="goApTab('feed',this)">Aprovação Feed</button>
-    <button class="apTabBtn" onclick="goApTab('stories',this)">Aprovação Stories</button>
+    <button class="apTabBtn active" style="background:#18A89A;color:#fff;border-color:#18A89A;" onclick="goApTab('feed',this)">${en ? 'Feed approvals' : 'Aprovação Feed'}</button>
+    <button class="apTabBtn" onclick="goApTab('stories',this)">${en ? 'Story approvals' : 'Aprovação Stories'}</button>
   </div><div id="apPaneFeed"></div><div id="apPaneStories" style="display:none;"></div>`;
   const feedCon = document.getElementById('apPaneFeed');
   let h = '';
-  if (!pend.length) { h += '<div class="empty" style="margin-top:8px"><div class="empty-ico">✅</div>Nenhum post aguardando aprovação.</div>'; }
+  if (!pend.length) { h += `<div class="empty">${en ? 'No posts awaiting approval.' : 'Nenhum post aguardando aprovação.'}</div>`; }
   else h += pend.map(p => {
     const media = p.media || [];
     const isCar = media.length > 1;
     const elId = `apImgEl${p.id}`;
     const imgHtml = media.length ? `<div class="apImgWrap" id="apImgWrap${p.id}" data-idx="0" style="position:relative;">
       ${apMediaHtml(media[0], elId)}
-      ${isCar ? `<div style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:2px 7px;border-radius:9px;">🎠 Carrossel · ${media.length}</div>
+      ${isCar ? `<div style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:2px 7px;border-radius:9px;">${tr('Carrossel','Carousel')} · ${media.length}</div>
       <button id="apPrev${p.id}" onclick="event.stopPropagation();apCarNav('${p.id}',-1)" style="display:none;position:absolute;left:5px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.5);color:#fff;border:none;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:14px;">‹</button>
       <button onclick="event.stopPropagation();apCarNav('${p.id}',1)" style="position:absolute;right:5px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.5);color:#fff;border:none;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:14px;">›</button>` : ''}
     </div>` : '<div class="apImgPh">🖼️</div>';
-    return `<div class="apcard" id="apc${p.id}">${imgHtml}<div class="apBody"><div class="apMeta">📅${fd(p.date)} · ${p.time} · ${(p.nets || []).join(', ')}</div><div class="apCap">${esc(p.cap)}</div><div class="apActs"><button class="bAppr" onclick="pApprove('${p.id}')">✅ Aprovar</button><button class="bReq" onclick="pReqChange('${p.id}')">✏️ Alterar</button></div></div></div>`;
+    return `<div class="apcard" id="apc${p.id}" data-aviso="${Number(p.id.slice(1))}">${imgHtml}<div class="apBody"><div class="apMeta">📅${publicationTime(p)} · ${(p.nets || []).join(', ')}</div><div class="apCap">${esc(p.cap)}</div><div class="apActs"><button class="bAppr" onclick="pApprove('${p.id}')">${en ? 'Approve' : 'Aprovar'}</button><button class="bReq" onclick="pReqChange('${p.id}')">${en ? 'Request changes' : 'Solicitar ajuste'}</button></div></div></div>`;
   }).join('');
   feedCon.innerHTML = h;
+  focusPortalItem('aprovacao');
   const stCon = document.getElementById('apPaneStories');
   const cs = (await loadStories({ id_cliente: CCID })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  if (!cs.length) { stCon.innerHTML = '<div class="empty" style="margin-top:8px"><div class="empty-ico">📱</div>Nenhum story.</div>'; }
+  if (!cs.length) stCon.innerHTML = `<div class="empty">${tr('Nenhum story.','No stories.')}</div>`;
   else stCon.innerHTML = cs.map(s => {
     const m = s.media && s.media[0];
     return `<div class="apcard">${apMediaHtml(m)}<div class="apBody"><div class="apMeta">📱 Story · 📅${fd(s.date)} · ${s.time || ''} · ${(s.nets || []).join(', ')}</div><div style="margin-top:5px;"><span class="sb s-${s.status}">${sl(s.status)}</span></div></div></div>`;
@@ -100,8 +103,9 @@ async function pApprove(pid) {
   const r = await api('posts/aprovar.php', 'POST', { id_post: pid });
   if (!r.sucesso) return;
   document.getElementById('apc' + pid)?.remove();
-  toast('Post aprovado!');
-  const remaining = document.getElementById('apList').querySelectorAll('.apcard').length;
+  toast(tr('Post aprovado!','Post approved!'));
+  const remaining = document.getElementById('apPaneFeed').querySelectorAll('.apcard').length;
+  document.getElementById('mobilePending').textContent = remaining || '';
   if (!remaining) renderPApproval();
 }
 function pReqChange(pid) {
@@ -110,8 +114,9 @@ function pReqChange(pid) {
     const txt = document.getElementById('changeCm').value.trim();
     const r = await api('posts/solicitar_alteracao.php', 'POST', { id_post: pid, comentario: txt || null });
     if (!r.sucesso) return;
-    closeMo('moChange'); document.getElementById('apc' + pid)?.remove(); toast('Alteração solicitada!');
-    const remaining = document.getElementById('apList').querySelectorAll('.apcard').length;
+    closeMo('moChange'); document.getElementById('apc' + pid)?.remove(); toast(tr('Alteração solicitada!','Changes requested!'));
+    const remaining = document.getElementById('apPaneFeed').querySelectorAll('.apcard').length;
+  document.getElementById('mobilePending').textContent = remaining || '';
     if (!remaining) renderPApproval();
   };
   document.getElementById('moChange').classList.add('open');

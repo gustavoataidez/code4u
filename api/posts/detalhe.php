@@ -9,7 +9,7 @@ $st = $pdo->prepare("SELECT * FROM post WHERE id_post = ? AND id_empresa = ? LIM
 $st->execute([$id, id_empresa_da_sessao()]);
 $p = $st->fetch(PDO::FETCH_ASSOC);
 if (!$p) erro("Post não encontrado.", 404);
-if (id_cliente_da_sessao() !== null && $p['status'] === 'EM_DESENVOLVIMENTO') {
+if (id_cliente_da_sessao() !== null && ($p['status'] === 'EM_DESENVOLVIMENTO' || ($p['status'] === 'AGUARDANDO_APROVACAO' && $p['aprovacao'] === 'N'))) {
     erro('Post não encontrado.', 404);
 }
 $post = montar_post($pdo, $p);

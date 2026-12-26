@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e7a70">
+<link rel="apple-touch-icon" href="brand/code4u-192.png">
 <title>Code4U Social Hub — Gestão de Mídias Sociais</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/auth.css">
@@ -14,9 +17,11 @@
 <link rel="stylesheet" href="css/clients-drive.css">
 <link rel="stylesheet" href="css/onboarding-briefings.css">
 <link rel="stylesheet" href="css/responsive.css">
+<link rel="stylesheet" href="css/interface.css">
 <script src="js/core/core.js"></script>
-<script src="js/core/auth.js?v=20261224"></script>
-<script src="js/core/navigation.js?v=20261224"></script>
+<script src="js/core/locale.js"></script>
+<script src="js/core/auth.js?v=20261225"></script>
+<script src="js/core/navigation.js?v=20261225"></script>
 <script src="js/core/selects.js"></script>
 <script src="js/modules/kanban.js"></script>
 <script src="js/modules/stories.js"></script>
@@ -33,42 +38,44 @@
 <script src="js/modules/reports.js"></script>
 <script src="js/modules/invoices.js"></script>
 <script src="js/modules/notifications.js"></script>
+<script src="js/modules/atendimento.js"></script>
+<script src="js/modules/push.js"></script>
+<script src="js/modules/home.js"></script>
 <script src="js/main.js"></script>
 <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('c4u_theme')||'claro');}catch(e){}</script>
-<!-- Favicon padrão -->
-  <link rel="icon" type="image/png" href="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png">
-
-  <!-- iPhone / iPad -->
-  <link rel="apple-touch-icon" href="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png">
-
-  <!-- Android / Chrome -->
-  <link rel="icon" sizes="192x192" href="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png">
-
-  <link rel="icon" sizes="512x512" href="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png">
-
+<link rel="icon" type="image/png" href="brand/code4u-192.png">
 </head>
 <body>
 
 <!-- AUTH -->
 <div id="authScreen">
-  <div class="authBox">
+  <div class="authShell">
+    <aside class="authBrand" aria-label="Code4U Social Hub">
+      <div class="brandName">Code<span>4U</span></div>
+      <div class="brandHeadline">Social <br>Hub<span>.</span></div>
+      <div class="brandArt" aria-hidden="true"></div>
+    </aside>
+    <div class="authBox">
     <div id="authTeam">
-      <img class="authLogo" src="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png" id="aLogo" alt="Code4U">
-      <div class="authTag">Workspace</div>
-      <label>Usuário</label>
+      <h1>Entrar no Social Hub</h1>
+      <p class="authTag">Acesse sua conta da Code4U.</p>
+      <label for="aUser">Usuário</label>
       <input type="text" id="aUser" placeholder="seu usuário" autocomplete="username" onkeydown="if(event.key==='Enter')document.getElementById('aPass').focus()">
     </div>
-    <label>Senha</label>
-    <input type="password" id="aPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
+    <label for="aPass">Senha</label>
+    <input type="password" autocomplete="current-password" id="aPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
     <div class="authErr" id="aErr"></div>
-    <button class="btnPrimary" onclick="doLogin()">Entrar</button>
+    <button class="btnPrimary" id="loginAction" onclick="doLogin()">Entrar</button>
+    <p id="loginHelp"><button class="linkAction" onclick="solicitarAcesso('reset')">Esqueci minha senha</button>
+      <button class="linkAction" onclick="solicitarAcesso('magico')">Entrar por e-mail</button></p>
+    </div>
   </div>
 </div>
 
 <!-- APP -->
 <div id="app">
   <header class="appHeader">
-    <div class="hLogo"><img id="appLogo" src="https://agenciacode4u.com/wp-content/uploads/2025/03/cropped-2-e1741811196735.png" alt="Code4U"></div>
+    <div class="hLogo"><img id="appLogo" src="brand/code4u-192.png" alt=""><strong>Code4U</strong></div>
     <nav class="hNav" id="hNav">
       <button class="active" id="nt-kanban" onclick="goTab('kanban',this)">Posts</button>
       <button id="nt-stories" onclick="goTab('stories',this)">Stories</button>
@@ -76,12 +83,14 @@
       <button id="nt-agenda" onclick="goTab('agenda',this)">Agenda</button>
       <button id="nt-clientes" onclick="goTab('clientes',this)">Clientes</button>
       <button id="nt-drive" onclick="goTab('drive',this)">Drive</button>
+      <button id="nt-atendimento" onclick="goTab('atendimento',this)">Mensagens</button>
       <button id="nt-onboarding" onclick="goTab('onboarding',this)">Onboarding</button>
       <button id="nt-relatorios" onclick="goTab('relatorios',this)" style="display:none;">Relatórios</button>
       <button id="nt-briefings" onclick="goTab('briefings',this)">Briefings</button>
       <button id="nt-contratos" onclick="goTab('contratos',this)">Contratos</button>
       <button id="nt-faturas" onclick="goTab('faturas',this)">Faturas</button>
-      <button id="nt-permissoes" onclick="goTab('permissoes',this)" style="display:none;">Usuários</button>
+      <button id="nt-avisos" style="display:none;" onclick="goTab('avisos',this)">Lembretes</button>
+      <button id="nt-permissoes"  onclick="goTab('permissoes',this)" style="display:none;">Usuários</button>
     </nav>
     <div class="hRight" id="hRight">
       <button class="btn" onclick="cycleTheme()" id="btnTheme" title="Alternar tema (claro / branco / escuro)">🌓</button>
@@ -114,12 +123,14 @@
         <div class="mi" onclick="goTab('agenda');closeMobMenu()">📅 Agenda</div>
         <div class="mi" onclick="goTab('clientes');closeMobMenu()">👥 Clientes</div>
         <div class="mi" onclick="goTab('drive');closeMobMenu()">📁 Drive</div>
+        <div class="mi" onclick="goTab('atendimento');closeMobMenu()">Mensagens</div>
         <div class="mi" id="mobOnboarding" onclick="goTab('onboarding');closeMobMenu()">✅ Onboarding</div>
         <div class="mi" id="mobRelatorios" onclick="goTab('relatorios');closeMobMenu()" style="display:none;">📊 Relatórios</div>
         <div class="mi" onclick="goTab('briefings');closeMobMenu()">📋 Briefings</div>
         <div class="mi" id="mobContratos" onclick="goTab('contratos');closeMobMenu()" style="display:none;">📄 Contratos</div>
         <div class="mi" id="mobFaturas" onclick="goTab('faturas');closeMobMenu()" style="display:none;">💰 Faturas</div>
-        <div class="mi" id="mobPermissoes" onclick="goTab('permissoes');closeMobMenu()" style="display:none;">🔐 Usuários</div>
+        <div class="mi" id="mobAvisos" style="display:none;" onclick="goTab('avisos');closeMobMenu()">Lembretes</div>
+        <div class="mi" id="mobPermissoes"  onclick="goTab('permissoes');closeMobMenu()" style="display:none;">🔐 Usuários</div>
         <div class="miSep"></div>
         <div class="mi" id="mobRep" onclick="openRptModal();closeMobMenu()" style="display:none;">📊 Novo Relatório</div>
         <div class="mi" id="mobInv" onclick="openInvModal();closeMobMenu()" style="display:none;">💰 Nova Fatura</div>
@@ -237,7 +248,9 @@
       </div>
       <div id="fatContent"></div>
     </div>
-    <div id="tab-permissoes" style="display:none;">
+    <div id="tab-atendimento" style="display:none;"><div class="ptitle">Caixa de entrada</div><div id="teamTickets"></div></div>
+    <div id="tab-avisos" style="display:none;"><div id="avisoContent"></div></div>
+    <div id="tab-permissoes"  style="display:none;">
       <div class="phdr"><div class="ptitle">Usuários</div></div>
       <div id="permContent"></div>
     </div>
@@ -247,35 +260,53 @@
 <!-- PORTAL -->
 <div id="portal">
   <header class="pHeader">
-    <div class="hLogo"><img id="pc4uLogo" alt="Code4U"></div>
+    <div class="hLogo"><img id="pc4uLogo" alt=""><strong>Code4U</strong></div>
     <nav class="pNav" id="pNav">
-      <button class="active" id="pt-aprovacao" onclick="goPTab('aprovacao',this)">Aprovações</button>
+      <button class="active" id="pt-home" onclick="goPTab('home',this)">Início</button>
+      <button id="pt-aprovacao" onclick="goPTab('aprovacao',this)">Aprovações</button>
       <button id="pt-feed" onclick="goPTab('feed',this)">Feed</button>
       <button id="pt-arquivo" onclick="goPTab('arquivo',this)">Arquivo</button>
+      <button id="pt-onboarding" onclick="goPTab('onboarding',this)">Onboarding</button>
       <button id="pt-briefing" onclick="goPTab('briefing',this)">Briefing</button>
       <button id="pt-contratos" onclick="goPTab('contratos',this)">Contratos</button>
       <button id="pt-relatorios" onclick="goPTab('relatorios',this)">Relatórios</button>
-      <button id="pt-feedback" onclick="goPTab('feedback',this)">Feedback</button>
-      <button id="pt-sugestoes" onclick="goPTab('sugestoes',this)">Sugestões</button>
+      <button id="pt-atendimento" onclick="goPTab('atendimento',this)">Fale com a gente</button>
       <button id="pt-financeiro" onclick="goPTab('financeiro',this)">Financeiro</button>
     </nav>
     <div class="pRight">
+      <button class="btn" id="portalPush" hidden></button>
       <button class="btn" onclick="cycleTheme()" title="Alternar tema (claro / branco / escuro)">🌓</button>
       <img class="pBrandLogo" id="pCliLogo" alt="" style="display:none;">
       <button class="btn" onclick="doLogout()">Sair</button>
     </div>
   </header>
   <div class="pMain">
-    <div id="pane-aprovacao"><div class="phdr"><div class="ptitle">Aguardando aprovação</div></div><div class="apcards" id="apList"></div></div>
+    <div id="pane-onboarding" style="display:none;"><div class="ptitle">Onboarding</div><div id="portalOnboarding"></div></div>
+    <div id="pane-home"><div id="pHome"></div></div>
+    <div id="pane-aprovacao" style="display:none;"><div class="phdr"><div class="ptitle">Aguardando aprovação</div></div><div class="apcards" id="apList"></div></div>
     <div id="pane-feed" style="display:none;"><div class="phdr"><div class="ptitle">Feed do Mês</div><div style="display:flex;gap:7px;flex-wrap:wrap;"><select class="fsel" id="pfMonth" onchange="renderPFeed()"></select><select class="fsel" id="pfGrid" onchange="renderPFeed()"><option value="6">Grid 6</option><option value="9" selected>Grid 9</option><option value="12">Grid 12</option></select></div></div><div id="pfContent"></div></div>
     <div id="pane-arquivo" style="display:none;"><div class="phdr"><div class="ptitle">Arquivo</div><input type="text" id="pDriveSearch" placeholder="🔍 Buscar..." class="fsel" style="min-width:140px;" oninput="renderDriveSearch()"></div><div id="dpath" style="font-size:13px;color:var(--ml);margin-bottom:11px;"></div><div id="driveContent"></div></div>
     <div id="pane-briefing" style="display:none;"><div class="phdr"><div class="ptitle">Briefing</div></div><div id="pBfContent"></div></div>
     <div id="pane-contratos" style="display:none;"><div class="phdr"><div class="ptitle">Contratos e Propostas</div></div><div id="pCtContent"></div></div>
     <div id="pane-relatorios" style="display:none;"><div class="phdr"><div class="ptitle">Relatórios</div></div><div id="pRptContent"></div></div>
     <div id="pane-financeiro" style="display:none;"><div class="phdr"><div class="ptitle">Financeiro</div></div><div id="pFinContent"></div></div>
+    <div id="pane-atendimento" style="display:none;">
+      <div class="phdr"><div class="ptitle">Fale com a gente</div></div>
+      <div id="portalTickets"></div>
+      <button class="btn" onclick="goPTab('feedback')">Feedback anterior</button>
+      <button class="btn" onclick="goPTab('sugestoes')">Sugestões anteriores</button>
+    </div>
     <div id="pane-feedback" style="display:none;"><div class="phdr"><div class="ptitle">Feedback</div></div><div id="feedbackContent"></div></div>
     <div id="pane-sugestoes" style="display:none;"><div class="phdr"><div class="ptitle">Sugestões</div></div><div id="sugestoesContent"></div></div>
   </div>
+  <div id="portalMenu" hidden></div>
+  <nav id="portalBottom" aria-label="Navegação do portal">
+    <button onclick="goPTab('home')">Início</button>
+    <button onclick="goPTab('aprovacao')">Aprovar <span id="mobilePending"></span></button>
+    <button onclick="portalMenu('conteudos')">Conteúdos</button>
+    <button onclick="goPTab('relatorios')">Resultados</button>
+    <button onclick="portalMenu('mais')">Mais</button>
+  </nav>
 </div>
 
 <!-- APPROVAL PUBLIC -->
@@ -312,7 +343,7 @@
 <div class="fdr"><div class="fd"><label>Data</label><input type="date" id="pDate"></div><div class="fd"><label>Horário</label><input type="time" id="pTime" value="12:00"></div></div>
 <div class="fd"><label>Aprovação</label><select id="pAp"><option value="client">Aprovação cliente</option><option value="internal">Aprovação interna</option></select></div>
 <div class="fd"><label>Observações internas</label><input type="text" id="pNotes" placeholder="Opcional..."></div>
-<div id="pLinkSec" style="display:none;"><div class="fd"><label>Link de aprovação</label><div class="lfield"><input type="text" id="pLink" readonly><button class="bcopy" onclick="copyPostLink()">Copiar</button></div></div></div>
+<div id="pLinkSec" style="display:none;"><div class="fd"><label>Link de aprovação</label><div class="lfield"><input type="text" id="pLink" readonly><button class="bcopy" onclick="copyPostLink()">Gerar e copiar</button></div></div></div>
 <div id="pEditSec" style="display:none;">
 <div class="fd"><label>Status</label><select id="pStatus">
 <option value="desenvolvimento">Em desenvolvimento</option>
@@ -362,7 +393,15 @@
 <div class="md" style="width:580px;">
 <div class="mdHdr"><div class="mdTitle" id="moCliT">Novo cliente</div><button class="mdClose" onclick="closeMo('moCli')">×</button></div>
 <div class="fdr"><div class="fd"><label>Nome</label><input type="text" id="cName"></div><div class="fd" id="cUserWrap"><label>Usuário (login)</label><input type="text" id="cUser" placeholder="primeiro nome"></div></div>
-<div class="fdr"><div class="fd" id="cPassWrap"><label>Senha</label><input type="text" id="cPass"></div><div class="fd"><label>Segmento</label><input type="text" id="cSeg"></div></div>
+<div class="fdr"><div class="fd" id="cPassWrap"><label>Senha</label><input type="password" autocomplete="new-password" id="cPass"><button type="button" class="btn" id="cReset" onclick="copiarAcesso('reset', {id_cliente:editCid})">Gerar link de redefinição</button></div><div class="fd"><label>Segmento</label><input type="text" id="cSeg"></div></div>
+<div class="fdr" id="cLocaleWrap">
+<div class="fd"><label>Fuso horário</label><select id="cTimezone">
+<option value="America/Sao_Paulo">Brasília</option><option value="America/New_York">Nova York</option><option value="Australia/Sydney">Sydney</option>
+</select></div>
+<div class="fd"><label>Idioma</label><select id="cLanguage"><option value="pt">Português</option><option value="en">English</option></select></div>
+</div>
+<div class="fd" id="cServicesWrap"><label>Serviços contratados</label><div id="cServices"></div></div>
+<div class="fd" id="cEmailWrap"><label for="cEmail">E-mail de acesso verificado pela equipe</label><input type="email" id="cEmail"></div>
 <div class="fd" id="cContactWrap"><label>Contato</label><input type="text" id="cContact"></div>
 <div class="fd" id="cApWrap"><label>Aprovação</label><select id="cAp"><option value="client">Aprovação cliente</option><option value="internal">Aprovação interna</option></select></div>
 <div style="border-top:1px solid var(--b);margin:11px 0;padding-top:11px;">
@@ -387,7 +426,7 @@
 <!-- MODAL FEED CELL -->
 <div class="mo" id="moUser">
 <div class="md" style="width:400px;"><div class="mdHdr"><div class="mdTitle" id="moUserT">Novo usuário</div><button class="mdClose" onclick="closeMo('moUser')">×</button></div>
-<div class="fd"><label>Nome</label><input id="userNameField" type="text"></div><div class="fd"><label>Usuário</label><input id="uLogin" type="text" autocomplete="off"></div><div class="fd"><label>Senha <span id="uPassHint" style="color:var(--ml)"></span></label><input id="uPass" type="password" autocomplete="new-password"></div><div class="fd" id="uEmpresaWrap" style="display:none;"><label>Empresa</label><select id="uEmpresa" onchange="syncTeamUserProfileOptions()"></select></div><div class="fd"><label>Perfil</label><select id="uProfile"></select></div><div id="uErr" style="color:#b45309;font-size:12px;min-height:18px"></div>
+<div class="fd"><label>Nome</label><input id="userNameField" type="text"></div><div class="fd"><label>Usuário</label><input id="uLogin" type="text" autocomplete="off"></div><div class="fd"><label>Senha <span id="uPassHint" style="color:var(--ml)"></span></label><input id="uPass" type="password" autocomplete="new-password"><button type="button" class="btn" id="uReset" onclick="copiarAcesso('reset', {id_usuario:editingTeamUser.id})">Gerar link de redefinição</button></div><div class="fd"><label for="uEmail">E-mail de acesso verificado pela equipe</label><input id="uEmail" type="email"></div><div class="fd" id="uEmpresaWrap" style="display:none;"><label>Empresa</label><select id="uEmpresa" onchange="syncTeamUserProfileOptions()"></select></div><div class="fd"><label>Perfil</label><select id="uProfile"></select></div><div id="uErr" style="color:#b45309;font-size:12px;min-height:18px"></div>
 <div class="mdFtr"><button class="btn" onclick="closeMo('moUser')">Cancelar</button><button class="btn ac" onclick="submitTeamUser()">Salvar</button></div></div></div>
 
 <!-- MODAL FEED CELL -->
@@ -414,6 +453,7 @@
 <div class="fd"><label>Cliente</label><select id="rCli"></select></div>
 <div class="fd"><label>Tipo</label><select id="rType"><option value="social">Social Media</option><option value="trafego">Tráfego Pago</option></select></div>
 <div class="fd"><label>Mês</label><input type="month" id="rMonth"></div>
+<div class="fd"><label for="rResumo">Resumo dos resultados</label><textarea id="rResumo" maxlength="4000"></textarea></div>
 <div class="fd"><label>Arquivo</label><div class="izone" style="position:relative;padding:12px;"><input type="file" id="rFile" accept=".pdf,image/*" onchange="handleRptFile(event)" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;"><div style="font-size:20px;margin-bottom:3px;">📊</div><div style="font-size:12px;color:var(--ml);">Clique para anexar</div><div id="rFname" style="margin-top:4px;font-size:12px;font-weight:600;color:#18A89A;"></div></div></div>
 <div class="mdFtr"><button class="btn" onclick="closeMo('moRpt')">Cancelar</button><button class="btn ac" onclick="saveRpt()">Salvar</button></div>
 </div></div>

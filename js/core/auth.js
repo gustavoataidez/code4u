@@ -15,44 +15,107 @@ function checkClientRoute() {
   return false;
 }
 async function checkApprovalRoute() {
-  const pid = new URLSearchParams(location.search).get('approve'); if (!pid) return false;
+  const token = new URLSearchParams(location.hash.slice(1)).get('approve');
+  if (!token && !new URLSearchParams(location.search).has('approve')) return false;
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('apub').style.display = 'block';
   const con = document.getElementById('apubContent');
-  const r = await api('posts/detalhe.php' + qs({ id_post: pid }));
+  const r = token ? await api('posts/link.php', 'POST', { acao: 'consultar', token }, true) : {};
   const p = r.sucesso ? r.post : null;
-  if (!p) { con.innerHTML = '<div class="apubCard"><div style="text-align:center;color:var(--ml);padding:20px;">Post não encontrado.</div></div>'; return true; }
+  if (!p) { con.innerHTML = '<div class="apubCard"><div style="text-align:center;color:var(--ml);padding:20px;">Link inválido, expirado ou já utilizado. Solicite um novo link à equipe.</div></div>'; return true; }
   const cli = p.cliente || null; const nets = (p.nets || []).join(', ');
-  const img = p.media && p.media[0] ? `<img class="apubImg" src="${imgUrl(p.media[0].data)}" alt="">` : '';
+  const img = '<div id="apubMedia"></div>';
   con.innerHTML = `<div class="apubCard" id="apubMain">
     <div class="apubCli">${cli ? esc(cli.name) : ''}</div>
-    <div class="apubInfo"><div class="apubII"><strong>${nets || '—'}</strong>Rede</div><div class="apubII"><strong>${fd(p.date)}</strong>Data</div><div class="apubII"><strong>${p.time}</strong>Hora</div></div>
+    <div class="apubInfo"><div class="apubII"><strong>${nets || '—'}</strong>Rede</div><div class="apubII"><strong>${fd(p.date)}</strong>Data</div><div class="apubII"><strong>${esc(p.time || '')}</strong>Hora</div></div>
     <hr class="apubDiv">${img}<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ml);margin-bottom:6px;">Texto</div>
     <div class="apubCap">${esc(p.cap)}</div><hr class="apubDiv">
     <div style="font-size:13px;font-weight:600;margin-bottom:9px;">Seu nome e comentário:</div>
     <input class="apubNI" id="apName" type="text" placeholder="Seu nome">
     <textarea class="apubCA" id="apCm" placeholder="Comentários..."></textarea>
-    <button class="bApubOK" onclick="submitApub('${pid}','aprovado')">✅ Aprovar</button>
-    <button class="bApubAlt" onclick="submitApub('${pid}','alteracao')">✏️ Solicitar alteração</button>
+    <button class="bApubOK" onclick="submitApub('aprovar')">✅ Aprovar</button>
+    <button class="bApubAlt" onclick="submitApub('alterar')">✏️ Solicitar alteração</button>
   </div>`;
+  const container = document.getElementById('apubMedia');
+  for (const media of p.media) {
+    const card = document.createElement('div');
+    container.appendChild(card);
+    const text = document.createElement('p');
+    text.textContent = [media.caption, media.content].filter(Boolean).join(' ');
+    card.appendChild(text);
+    try {
+      const res = await fetch(IMG_BASE + '?arquivo=' + encodeURIComponent(media.data), {
+        headers: { 'X-Approval-Token': token }, credentials: 'omit', cache: 'no-store',
+      });
+      const mime = res.headers.get('content-type') || '';
+      if (!res.ok || !/^(image|video)\//.test(mime)) throw new Error();
+      const element = document.createElement(mime.startsWith('video/') ? 'video' : 'img');
+      element.className = 'apubImg';
+      element.controls = true;
+      element.src = URL.createObjectURL(await res.blob());
+      card.prepend(element);
+    } catch {
+      card.prepend('Mídia indisponível.');
+    }
+  }
   return true;
 }
-async function submitApub(pid, status) {
+async function submitApub(acao) {
+  const token = new URLSearchParams(location.hash.slice(1)).get('approve');
+  const status = acao === 'aprovar' ? 'aprovado' : 'alteracao';
   const name = document.getElementById('apName').value.trim() || 'Cliente';
   const cm = document.getElementById('apCm').value.trim();
-  const endpoint = status === 'aprovado' ? 'posts/aprovar.php' : 'posts/solicitar_alteracao.php';
-  const r = await api(endpoint, 'POST', { id_post: pid, nome: name, comentario: cm || null });
+  const r = await api('posts/link.php', 'POST', { acao, token, nome: name, comentario: cm });
   if (!r.sucesso) return;
   document.getElementById('apubMain').innerHTML = `<div class="sucMsg"><div class="ico">${status === 'aprovado' ? '🎉' : '✏️'}</div><h2>${status === 'aprovado' ? 'Post aprovado!' : 'Alteração solicitada!'}</h2><p>${status === 'aprovado' ? 'Obrigado! A equipe Code4U foi notificada.' : 'Em breve você receberá o conteúdo revisado.'}</p></div>`;
+}
+async function solicitarAcesso(finalidade) {
+  const email = prompt('Informe o e-mail cadastrado para acesso.');
+  if (!email) return;
+  const response = await api('auth/solicitar.php','POST',{ email, finalidade },true);
+  document.getElementById('aErr').textContent = response.sucesso
+    ? 'Se o e-mail estiver cadastrado, você receberá um link de uso único.'
+    : response.erro || 'Solicite um link ao administrador.';
+}
+async function copiarAcesso(finalidade, alvo) {
+  const r = await api('auth/link.php', 'POST', { finalidade, ...alvo });
+  if (!r.sucesso) return;
+  const url = new URL(location.pathname, location.origin);
+  url.hash = new URLSearchParams({ acesso: r.token, finalidade }).toString();
+  try {
+    await navigator.clipboard.writeText(url.href);
+    toast('Link copiado. Uso único, válido por ' + r.minutos + ' minutos.');
+  } catch {
+    prompt('Copie o link de uso único', url.href);
+  }
+}
+function checkAccessRoute() {
+  const query = new URLSearchParams(location.hash.slice(1));
+  if (!query.has('acesso')) return false;
+  const finalidade = query.get('finalidade');
+  const magic = finalidade === 'magico';
+  document.getElementById('authTeam').style.display = 'none';
+  const pass = document.getElementById('aPass');
+  pass.previousElementSibling.textContent = 'Nova senha';
+  pass.autocomplete = 'new-password';
+  pass.style.display = pass.previousElementSibling.style.display = magic ? 'none' : '';
+  document.getElementById('loginAction').textContent = magic ? 'Entrar com link' : 'Criar senha e entrar';
+  document.getElementById('loginHelp').textContent = 'Este link só pode ser usado uma vez.';
+  return true;
 }
 async function doLogin() {
   const errEl = document.getElementById('aErr'); errEl.textContent = '';
   const u = document.getElementById('aUser').value.trim();
   const pass = document.getElementById('aPass').value;
-  if (!u) { errEl.textContent = 'Digite o usuário.'; return; }
-  const r = await api('auth/login.php', 'POST', { usuario: u, senha: pass });
+  const query = new URLSearchParams(location.hash.slice(1));
+  const token = query.get('acesso');
+  if (!u && !token) { errEl.textContent = 'Digite o usuário.'; return; }
+  const payload = token ? { token, finalidade: query.get('finalidade'), senha: pass } : { usuario: u, senha: pass };
+  const r = await api('auth/login.php', 'POST', payload);
   if (!r.sucesso) { errEl.textContent = r.erro || 'Usuário ou senha incorretos.'; return; }
   if (r.usuario) {
+    if (token) history.replaceState(null, '', location.pathname);
+    document.getElementById('aPass').value = '';
     // Login de equipe (perfil ADM/CONTEUDO/DESIGNER) ou cliente (perfil CLIENTE), conforme retorno da API.
     const perfil = (r.usuario.perfil || '').toUpperCase();
     if (perfil === 'CLIENTE') {
@@ -101,8 +164,13 @@ async function enterClientPortal(userData) {
   document.getElementById('pc4uLogo').src = LOGO;
   const pl = document.getElementById('pCliLogo');
   if (c && c.logo) { pl.src = imgUrl(c.logoPortal || c.logo); pl.style.display = 'block'; } else { pl.style.display = 'none'; }
+  if (c) clients = [c];
+  localizePortal();
+  setupPush().catch(() => { document.getElementById('portalPush').hidden = true; });
   saveSession();
-  await loadClientData();
+  fillMonths();
+  const aba = new URLSearchParams(location.search).get('aba');
+  goPTab(PTABS.includes(aba) ? aba : 'home');
 }
 async function enterTeamApp() {
   document.getElementById('authScreen').style.display = 'none';
@@ -113,6 +181,8 @@ async function enterTeamApp() {
   const avM = document.getElementById('uAvMob'); avM.textContent = displayName[0]; avM.style.background = CU.color;
   document.getElementById('uNameMob').textContent = displayName;
   const isA = CU.role === 'admin';
+  document.getElementById('nt-avisos').style.display = isA ? '' : 'none';
+  document.getElementById('mobAvisos').style.display = isA ? '' : 'none';
   document.getElementById('btnNP').style.display = (isA || CU.role === 'content' || CU.role === 'designer') ? '' : 'none';
   document.getElementById('btnNC').style.display = isA ? '' : 'none';
   document.getElementById('btnRep').style.display = isA ? '' : 'none';
@@ -139,6 +209,8 @@ async function enterTeamApp() {
 async function doLogout() {
   await api('auth/logout.php', 'POST', {});
   CU = null; CCID = null; clearSession();
+  localizePortal();
+  document.getElementById('portalPush').hidden = true;
   ['app', 'portal'].forEach(id => { document.getElementById(id).style.display = 'none'; });
   document.getElementById('authScreen').style.display = 'flex';
   document.getElementById('aPass').value = ''; document.getElementById('aErr').textContent = '';

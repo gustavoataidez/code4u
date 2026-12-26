@@ -33,9 +33,11 @@ async function renderKanban() {
         capLine = '';
       } else {
         visual = p.media && p.media[0] ? (isVideo(p.media[0]) ? `<video class="cImg" src="${imgUrl(p.media[0].data)}" muted playsinline preload="metadata"></video>` : `<img class="cImg" src="${imgUrl(p.media[0].data)}" alt="">`) : p.img ? `<img class="cImg" src="${imgUrl(p.img)}" alt="">` : '<div class="cImgPh">🖼️</div>';
+        if (p.media?.[0] && !isVideo(p.media[0]) && !p.media[0].type?.startsWith('image/')) visual = '';
         capLine = `<div class="cCap">${esc(p.cap)}</div>`;
       }
-      card.innerHTML = `${visual}<div class="cCli">${cli ? esc(cli.name) : '—'}</div>${capLine}<div class="cMeta"><div class="cDate">📅${fd(p.date)} ${p.time}</div><div style="display:flex;gap:2px;align-items:center;">${hasCliCm ? '<div class="cBadge">💬</div>' : ''}<div class="cNets">${nets}</div></div></div>`;
+      card.innerHTML = `${visual}<div class="cCli">${cli ? esc(cli.name) : '—'}</div>${capLine}<div class="cMeta"><div class="cDate">📅${publicationTime(p)}</div><div style="display:flex;gap:2px;align-items:center;">${hasCliCm ? '<div class="cBadge">💬</div>' : ''}<div class="cNets">${nets}</div></div></div>`;
+      card.querySelectorAll('img,video').forEach(media => media.addEventListener('error', () => media.remove()));
       div.appendChild(card);
     });
     board.appendChild(div);

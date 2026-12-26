@@ -2,8 +2,14 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
 
+require_once __DIR__ . '/../auth/senhas.php';
+require_once __DIR__ . '/../auth/email.php';
+require_once __DIR__ . '/../onboarding/modelos.php';
 exigir_metodo('POST');
 exigir_admin();
+if (!DATABASE_DISPONIVEL || !tem_coluna($pdo, 'usuario', 'senha_hash')) {
+    erro('Atualização de segurança pendente.', 503);
+}
 
 $idCliente = id_para_int($_POST['id_cliente'] ?? null);
 $idEmpresa = id_empresa_da_sessao();
@@ -18,9 +24,10 @@ $aprovacao = array_key_exists('aprovacao', $_POST) ? aprovacao_para_banco($_POST
 if ($nome === '') erro("Nome é obrigatório.");
 if ($idCliente === null) {
     if (!$usuario) erro("Usuário é obrigatório.");
-    if (!$senha)   erro("Senha é obrigatória.");
+    if (!$senha && empty($_POST['convite'])) erro('Informe a senha ou escolha o convite.');
 }
 
+$senhaHash = $senha !== null && $senha !== '' ? hash_senha($senha) : null;
 $bib = [];
 if (!empty($_POST['bib'])) {
     $decoded = json_decode($_POST['bib'], true);
@@ -42,6 +49,14 @@ $dadosCliente = [
     "fontes"       => $bib['fontes']  ?? null,
     "id_empresa"   => $idEmpresa
 ];
+if (isset($_POST['fuso_horario'])) {
+    if (!in_array($_POST['fuso_horario'], DateTimeZone::listIdentifiers(), true)) erro('Fuso IANA inválido.');
+    $dadosCliente['fuso_horario'] = $_POST['fuso_horario'];
+}
+if (isset($_POST['idioma'])) {
+    if (!in_array($_POST['idioma'], ['pt', 'en'], true)) erro('Idioma inválido.');
+    $dadosCliente['idioma'] = $_POST['idioma'];
+}
 if ($contato !== null)   $dadosCliente["contato"]   = $contato;
 if ($aprovacao !== null) $dadosCliente["aprovacao"] = $aprovacao;
 
@@ -56,6 +71,11 @@ try {
     }
 if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
 
+    if (isset($_POST['servicos'])) {
+        $servicos = json_decode($_POST['servicos'], true);
+        if (!is_array($servicos) || array_filter($servicos, fn($v) => !is_string($v))) erro('Serviços inválidos.');
+        configurar_onboarding($pdo, $idEmpresa, $idCliente, $servicos);
+    }
     // ---- Logo (upload opcional) ----
     $arqLogo = arquivos_de('logo');
     if ($arqLogo && tem_coluna($pdo, 'cliente', 'logo')) {
@@ -66,10 +86,10 @@ if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
     }
 
     // ---- Usuário vinculado (criar/atualizar) ----
-    $stU = $pdo->prepare("SELECT id_usuario FROM usuario WHERE id_cliente = ? LIMIT 1");
+    $stU = $pdo->prepare("SELECT id_usuario FROM usuario WHERE id_cliente = ? AND id_empresa = ? LIMIT 1");
     // se a coluna id_cliente não existir, esse SELECT falha; protege:
     if (tem_coluna($pdo, 'usuario', 'id_cliente')) {
-        $stU->execute([$idCliente]);
+        $stU->execute([$idCliente, $idEmpresa]);
         $idUsuario = $stU->fetchColumn();
     } else {
         $idUsuario = false;
@@ -88,9 +108,10 @@ if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
                 } catch (Throwable $e) { $idPerfilCliente = null; }
             }
         }
-        inserir($pdo, 'usuario', [
+        $idUsuario = inserir($pdo, 'usuario', [
             "usuario"    => $usuario,
-            "senha"      => $senha,
+            "senha"      => '',
+            "senha_hash" => $senhaHash,
             "nome"       => $nome,
             "id_perfil"  => $idPerfilCliente,
             "id_empresa" => $idEmpresa,
@@ -100,10 +121,18 @@ if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
     } else {
         $dadosU = ["nome" => $nome];
         if ($usuario !== null && $usuario !== '') $dadosU["usuario"] = $usuario;
-        if ($senha !== null && $senha !== '')     $dadosU["senha"]   = $senha;
+        if ($senhaHash !== null) {
+            $dadosU['senha'] = '';
+            $dadosU['senha_hash'] = $senhaHash;
+            $pdo->prepare('UPDATE usuario SET versao_sessao=versao_sessao+1 WHERE id_usuario=? AND id_empresa=?')
+                ->execute([$idUsuario, $idEmpresa]);
+            $pdo->prepare('DELETE FROM usuario_acesso_link WHERE id_usuario=? AND id_empresa=?')
+                ->execute([$idUsuario, $idEmpresa]);
+        }
         atualizar($pdo, 'usuario', $dadosU, 'id_usuario', $idUsuario);
     }
 
+    if (isset($_POST['email_acesso'])) salvar_email_acesso($pdo,$idEmpresa,(int)$idUsuario,$_POST['email_acesso']);
     // ---- Paleta de cores (delete + insert) ----
     if (tem_tabela($pdo, 'paleta_cor')) {
         $pdo->prepare("DELETE FROM paleta_cor WHERE id_cliente = ?")->execute([$idCliente]);
@@ -155,8 +184,8 @@ if ($idCliente !== null) exigir_cliente_ativo($pdo, $idCliente);
     falha($e, "Erro ao salvar cliente.");
 }
 
-$st = $pdo->prepare("SELECT * FROM cliente WHERE id_cliente = ? LIMIT 1");
-$st->execute([$idCliente]);
+$st = $pdo->prepare("SELECT * FROM cliente WHERE id_cliente = ? AND id_empresa = ? LIMIT 1");
+$st->execute([$idCliente, $idEmpresa]);
 $c = $st->fetch(PDO::FETCH_ASSOC);
 
 responder(["cliente" => montar_cliente($pdo, $c)]);

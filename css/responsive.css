@@ -119,3 +119,28 @@ object-fit:cover;}
   .kcol{min-width:185px;}
   .apcard{min-width:100%;}
 }
+
+#portalBottom, #portalMenu { display: none; }
+#pHome h1 { font: 800 24px Montserrat, sans-serif; margin: 12px 0 20px; overflow-wrap: anywhere; }
+.homeCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.homeCards .btn { min-height: 64px; text-align: left; white-space: normal; }
+.pNav { display: flex; flex-wrap: wrap; }
+.pHeader { min-height: 56px; height: auto; }
+@media (max-width: 960px) {
+  #pNav { display: none; }
+  #portalBottom, #portalMenu:not([hidden]) {
+    position: fixed; inset: auto 0 0; display: grid; z-index: 110;
+    grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--w);
+    border-top: 1px solid var(--b); padding-bottom: env(safe-area-inset-bottom);
+  }
+  #portalMenu:not([hidden]) { bottom: calc(56px + env(safe-area-inset-bottom)); grid-template-columns: 1fr 1fr; padding: 8px; }
+  #portalBottom button, #portalMenu button {
+    min-height: 56px; padding: 4px 1px; border: none; background: var(--w);
+    color: var(--td); font: 600 clamp(11px, 3vw, 14px) Inter, sans-serif; cursor: pointer;
+  }
+  #portalBottom span { color: var(--re); }
+  #portal .pMain { padding-bottom: calc(78px + env(safe-area-inset-bottom)) !important; min-width: 0; }
+  #portal .phdr { flex-wrap: wrap; }
+  #portal img, #portal video { max-width: 100%; }
+  #portal .invitem { flex-wrap: wrap; }
+}

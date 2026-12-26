@@ -72,7 +72,7 @@ async function openFCell(pid) {
   const p = r.sucesso ? r.post : null; if (!p) return;
   const isTeam = !!CU;
   const viewCms = isTeam ? (p.cms || []) : (p.cms || []).filter(c => !c.isT);
-  const cmsH = viewCms.map(c => `<div class="cmItem"><div class="cmAuth">${esc(c.auth)}</div><div class="cmTxt">${esc(c.txt)}</div><div class="cmDate">${fdt(c.date)}</div></div>`).join('') || '<div style="color:var(--ml);font-size:13px;">Sem comentários.</div>';
+  const cmsH = viewCms.map(c => `<div class="cmItem"><div class="cmAuth">${esc(c.auth)}</div><div class="cmTxt">${esc(c.txt)}</div><div class="cmDate">${fdt(c.date)}</div></div>`).join('') || tr('Sem comentários.','No comments yet.');
   document.getElementById('moFCellT').textContent = fd(p.date);
   const imgSrc = p.media && p.media[0] ? p.media[0].data : p.img;
   const m0 = p.media && p.media[0];
@@ -81,11 +81,11 @@ async function openFCell(pid) {
   let h = imgSrc ? (isVid
     ? `<video src="${fcUrl}" style="width:100%;max-height:230px;object-fit:cover;border-radius:9px;margin-bottom:10px;" controls playsinline preload="metadata"></video>`
     : `<img src="${fcUrl}" style="width:100%;max-height:230px;object-fit:cover;border-radius:9px;margin-bottom:10px;cursor:pointer;" onclick="openLightbox('${fcUrl}',false)" alt="">`) : '';
-  h += `<div style="font-size:12px;color:var(--ml);margin-bottom:6px;">📅${fd(p.date)} · ${p.time} · ${(p.nets || []).join(', ')}</div>`;
+  h += `<div style="font-size:12px;color:var(--ml);margin-bottom:6px;">📅${publicationTime(p)} · ${(p.nets || []).join(', ')}</div>`;
   h += `<div style="font-size:14px;line-height:1.55;white-space:pre-wrap;margin-bottom:11px;">${esc(p.cap)}</div>${p.hashtags ? `<div style="font-size:13px;line-height:1.5;color:var(--m);white-space:pre-wrap;margin-bottom:11px;">${esc(p.hashtags)}</div>` : ''}`;
   if (isTeam) h += `<span class="sb s-${p.status}" style="margin-bottom:11px;display:inline-flex;">${sl(p.status)}</span>`;
-  h += `<div class="cmSec" style="margin-top:0;"><div class="cmTitle">${isTeam ? 'Comentários internos' : 'Seus comentários'}</div>${cmsH}`;
-  h += `<div class="cmInput" style="margin-top:7px;"><input type="text" id="fCellCm" placeholder="Comentário..." style="flex:1;padding:7px 10px;background:var(--s2);border:1.5px solid var(--b);border-radius:7px;color:var(--tx);font-size:13px;font-family:inherit;outline:none;"><button class="btn ac" onclick="submitFCellCm('${pid}')">Enviar</button></div></div>`;
+  h += `<div class="cmSec" style="margin-top:0;"><div class="cmTitle">${isTeam ? 'Comentários internos' : tr('Seus comentários','Your comments')}</div>${cmsH}`;
+  h += `<div class="cmInput" style="margin-top:7px;"><input type="text" id="fCellCm" placeholder="${tr('Comentário…','Comment…')}"  style="flex:1;padding:7px 10px;background:var(--s2);border:1.5px solid var(--b);border-radius:7px;color:var(--tx);font-size:13px;font-family:inherit;outline:none;"><button class="btn ac" onclick="submitFCellCm('${pid}')">${tr('Enviar','Send')}</button></div></div>`;
   if (CU && CU.role === 'admin') h += `<div style="margin-top:9px;"><button class="btn ac" onclick="closeMo('moFCell');openPostEdit('${pid}')">Editar post</button></div>`;
   document.getElementById('moFCellBody').innerHTML = h;
   document.getElementById('moFCell').classList.add('open');

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
 exigir_metodo('POST');
+exigir_equipe();
 $dados      = corpo_json();
 $idCliente  = id_para_int($dados['id_cliente'] ?? null);
 $indice     = isset($dados['indice']) ? (int)$dados['indice'] : null;

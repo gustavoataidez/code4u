@@ -3,13 +3,13 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
  
-if(!isset($_SESSION['usuario'])){
+if (!usuario_sessao()) {
     responder([
         "logado"=>false
     ]);
 }
 
-if (!DATABASE_DISPONIVEL) responder(['logado' => true, 'usuario' => $_SESSION['usuario']]);
+
 
 // Atualiza o perfil da sessão para que mudanças feitas na administração
 // tenham efeito já no próximo carregamento da aplicação.

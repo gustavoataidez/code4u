@@ -1,8 +1,13 @@
 <?php
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
+require_once __DIR__ . '/../auth/senhas.php';
+require_once __DIR__ . '/../auth/email.php';
 exigir_metodo('POST');
 exigir_admin();
+if (!DATABASE_DISPONIVEL || !tem_coluna($pdo, 'usuario', 'senha_hash')) {
+    erro('Atualização de segurança pendente.', 503);
+}
 if (!DATABASE_DISPONIVEL) erro('Serviço temporariamente indisponível.', 503);
 
 $tenant = id_empresa_da_sessao();
@@ -62,7 +67,7 @@ if ($acao === 'excluir') {
 }
 
 if ($nome === '' || $login === '' || $perfil === null) erro('Nome, usuário e perfil são obrigatórios.');
-if ($acao === 'criar' && $senha === '') erro('Senha é obrigatória.');
+if ($acao === 'criar' && $senha === '' && empty($b['convite'])) erro('Informe a senha ou escolha o convite.');
 if ($acao === 'editar' && $id === null) erro('Usuário inválido.');
 
 $alvo = null;
@@ -112,11 +117,12 @@ if (!perfil_saas_permitido_para_sessao($nomePerfil, $empresaAlvo)) {
     erro('Perfil inválido para usuário da equipe.', 400);
 }
 
+$senhaHash = $senha === '' ? null : hash_senha($senha);
 try {
     $pdo->beginTransaction();
     if ($acao === 'criar') {
-        $stIns = $pdo->prepare('INSERT INTO usuario (nome, usuario, senha, id_perfil, ativo, id_empresa) VALUES (?, ?, ?, ?, ?, ?)');
-        $stIns->execute([$nome, $login, $senha, $perfil, 'S', $empresaAlvo]);
+        $stIns = $pdo->prepare('INSERT INTO usuario (nome, usuario, senha, senha_hash, id_perfil, ativo, id_empresa) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $stIns->execute([$nome, $login, '', $senhaHash, $perfil, 'S', $empresaAlvo]);
         $id = (int)$pdo->lastInsertId();
     } else {
         $sets = ['nome = ?', 'usuario = ?', 'id_perfil = ?'];
@@ -126,8 +132,14 @@ try {
             $paramsUpd[] = $empresaAlvo;
         }
         if ($senha !== '') {
-            $sets[] = 'senha = ?';
-            $paramsUpd[] = $senha;
+            $sets[] = "senha = ''";
+            $sets[] = 'senha_hash = ?';
+            $paramsUpd[] = $senhaHash;
+        }
+        if ($senhaHash !== null || $empresaAlvo !== (int)$alvo['id_empresa']) {
+            $sets[] = 'versao_sessao = versao_sessao + 1';
+            $pdo->prepare('DELETE FROM usuario_acesso_link WHERE id_usuario=? AND id_empresa=?')
+                ->execute([$id, $alvo['id_empresa']]);
         }
         $paramsUpd[] = $id;
         $paramsUpd[] = (int)$alvo['id_empresa'];
@@ -137,6 +149,7 @@ try {
             $pdo->prepare('DELETE FROM usuario_cliente_permissao WHERE id_usuario = ?')->execute([$id]);
         }
     }
+    if (isset($b['email_acesso'])) salvar_email_acesso($pdo,$empresaAlvo,$id,$b['email_acesso']);
     $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

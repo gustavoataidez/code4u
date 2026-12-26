@@ -1,10 +1,11 @@
 // ── TAB NAVIGATION ────────────────────────────────────────────────────
-const TABS = ['kanban', 'stories', 'feed', 'agenda', 'clientes', 'drive', 'onboarding', 'briefings', 'contratos', 'faturas', 'relatorios', 'permissoes'];
-async function goTab(t, btn) {
-  if (t === 'permissoes' && (!CU || CU.role !== 'admin')) return;
+const TABS = ['avisos','atendimento', 'kanban', 'stories', 'feed', 'agenda', 'clientes', 'drive', 'onboarding', 'briefings', 'contratos', 'faturas', 'relatorios', 'permissoes'];
+async function goTab(t, btn, ticket = null) {
+  if (['permissoes','avisos'].includes(t) && (!CU || CU.role !== 'admin')) return;
   TABS.forEach(x => document.getElementById('tab-' + x).style.display = x === t ? '' : 'none');
   document.querySelectorAll('#hNav button').forEach(b => b.classList.remove('active'));
   const b = btn || document.getElementById('nt-' + t); if (b) b.classList.add('active');
+  if (t === 'atendimento') renderAtendimento(ticket);
   if (t === 'kanban') renderKanban();
   if (t === 'stories') { fillStCli(); renderStories(); }
   if (t === 'feed') { fillSelects(); renderFeed(); }
@@ -17,6 +18,7 @@ async function goTab(t, btn) {
   if (t === 'faturas') renderFaturas();
   if (t === 'relatorios') { fillSelects(); renderRptTab(); }
   if (t === 'permissoes') renderPermissions();
+  if (t === 'avisos') { await loadClients(); renderAvisos(); }
 }
 
 // ── PERMISSÕES DE USUÁRIOS (somente administradores) ──────────────────
@@ -80,7 +82,9 @@ function openTeamUserModal(user = null) {
   document.getElementById('userNameField').value = user?.nome || '';
   document.getElementById('uLogin').value = user?.usuario || '';
   document.getElementById('uPass').value = '';
-  document.getElementById('uPassHint').textContent = user ? '(vazio mantém)' : '(obrigatória)';
+  document.getElementById('uEmail').value = user?.email_acesso || '';
+  document.getElementById('uPassHint').textContent = user ? '(vazio mantém)' : '(vazio gera convite)';
+  document.getElementById('uReset').style.display = user ? '' : 'none';
   const empWrap = document.getElementById('uEmpresaWrap');
   const empSel = document.getElementById('uEmpresa');
   if (empWrap && empSel) {
@@ -100,8 +104,13 @@ async function submitTeamUser() {
   const senha = document.getElementById('uPass').value;
   const id_perfil = document.getElementById('uProfile').value;
   const err = document.getElementById('uErr');
-  if (!nome || !usuario || (!editingTeamUser && !senha) || !id_perfil) { err.textContent = 'Preencha nome, usuário, perfil e senha para novo cadastro.'; return; }
+  if (!nome || !usuario || !id_perfil) { err.textContent = 'Preencha nome, usuário e perfil.'; return; }
   const payload = { acao: editingTeamUser ? 'editar' : 'criar', nome, usuario, senha, id_perfil };
+  payload.email_acesso = document.getElementById('uEmail').value;
+  if (!editingTeamUser && !senha) {
+    if (!confirm('Criar usuário com convite de primeiro acesso?')) return;
+    payload.convite = true;
+  }
   if (teamIsMaster) {
     const empSel = document.getElementById('uEmpresa');
     if (empSel && empSel.value) payload.id_empresa = Number(empSel.value);
@@ -112,11 +121,34 @@ async function submitTeamUser() {
   closeMo('moUser');
   selectedPermissionUser = r.id_usuario || selectedPermissionUser;
   toast(editingTeamUser ? 'Usuário atualizado.' : 'Usuário criado.');
+  if (payload.convite) await copiarAcesso('convite', { id_usuario: r.id_usuario });
   renderPermissions();
 }
 async function deleteTeamUser() { const u = teamUsers.find(x => x.id === selectedPermissionUser); if (!u) return; openConfirmModal(`Excluir ${u.nome}?`, async () => { const r = await persist('permissoes/usuarios.php', 'POST', { acao: 'excluir', id_usuario: u.id }); if (r.sucesso) { selectedPermissionUser = null; renderPermissions(); } }); }
-const PTABS = ['aprovacao', 'feed', 'arquivo', 'briefing', 'contratos', 'relatorios', 'financeiro', 'feedback', 'sugestoes'];
+const PTABS = ['onboarding', 'atendimento', 'home', 'aprovacao', 'feed', 'arquivo', 'briefing', 'contratos', 'relatorios', 'financeiro', 'feedback', 'sugestoes'];
+function focusPortalItem(tab) {
+  const params = new URLSearchParams(location.search);
+  const item = params.get('item');
+  if (params.get('aba') !== tab || !/^\d+$/.test(item || '')) return;
+  const target = document.querySelector('#pane-' + tab + ' [data-aviso="' + item + '"]');
+  if (target) {
+    target.scrollIntoView({ block:'center' });
+    target.setAttribute('tabindex','-1');
+    target.focus({ preventScroll:true });
+  }
+}
 function goPTab(t, btn) {
+  document.getElementById('portalMenu').hidden = true;
+  const groups = [['home'],['aprovacao'],['feed','arquivo'],['relatorios']];
+  document.querySelectorAll('#portalBottom button').forEach((button, index) => {
+    const active = groups[index]?.includes(t) ?? !groups.flat().includes(t);
+    if (active) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  if (t === 'atendimento') renderAtendimento();
+  if (t === 'onboarding') renderOnboarding(true);
+  if (t === 'home') renderPortalHome();
+  if (t === 'aprovacao') renderPApproval();
   PTABS.forEach(x => document.getElementById('pane-' + x).style.display = x === t ? '' : 'none');
   document.querySelectorAll('#pNav button').forEach(b => b.classList.remove('active'));
   const b = btn || document.getElementById('pt-' + t); if (b) b.classList.add('active');

@@ -13,6 +13,12 @@ $stC->execute([$idPost]);
 $nomeCliente=$stC->fetchColumn() ?: null;
 try {
     $pdo->beginTransaction();
+    if (id_cliente_da_sessao() !== null) {
+        $st = $pdo->prepare("SELECT 1 FROM post WHERE id_post=? AND id_empresa=? AND id_cliente=?
+            AND status='AGUARDANDO_APROVACAO' AND aprovacao='S' FOR UPDATE");
+        $st->execute([$idPost,id_empresa_da_sessao(),id_cliente_da_sessao()]);
+        if (!$st->fetchColumn()) erro('Este post não está disponível para aprovação.',403);
+    }
     $pdo->prepare("UPDATE post SET status='ALTERACAO_SOLICITADA' WHERE id_post=? AND id_empresa=?")->execute([$idPost, id_empresa_da_sessao()]);
     if ($comentario !== '' && tem_tabela($pdo,'comentario_post')) {
         inserir($pdo,'comentario_post',["id_post"=>$idPost,"autor"=>($nome!==''?$nome:($nomeCliente??'Cliente')),"texto"=>$comentario,"interno"=>'N']);

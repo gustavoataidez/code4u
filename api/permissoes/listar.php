@@ -12,7 +12,7 @@ $tenant = id_empresa_da_sessao();
 if ($tenant === null) erro('Sessão sem empresa vinculada.', 403);
 $isMaster = usuario_master();
 
-$sql = 'SELECT u.id_usuario, u.nome, u.usuario, u.id_empresa'
+$sql = 'SELECT u.id_usuario, u.nome, u.usuario, u.id_empresa, (SELECT a.email FROM usuario_email_acesso a WHERE a.id_usuario=u.id_usuario AND a.id_empresa=u.id_empresa) AS email_acesso'
     . ($temPerfil ? ', u.id_perfil, p.nome AS perfil' : ', NULL AS id_perfil, NULL AS perfil')
     . ($temEmpresaTbl ? ', e.nome AS empresa' : ', NULL AS empresa')
     . ' FROM usuario u';
@@ -122,6 +122,7 @@ foreach ($usuariosRaw as $u) {
         'id'           => (int)$u['id_usuario'],
         'nome'         => $u['nome'] ?: $u['usuario'],
         'usuario'      => $u['usuario'],
+        'email_acesso' => $u['email_acesso'],
         'id_empresa'   => isset($u['id_empresa']) ? (int)$u['id_empresa'] : null,
         'empresa'      => $u['empresa'] ?? null,
         'id_perfil'    => isset($u['id_perfil']) ? (int)$u['id_perfil'] : null,

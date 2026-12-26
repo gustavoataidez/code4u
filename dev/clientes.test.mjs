@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const base = 'http://127.0.0.1:8084/api';
+const base = 'http://127.0.0.1:' + (process.env.CODE4U_DEV_PORT || '8084') + '/api';
 const accounts = [
     ['master-admin', 'MASTER_ADMIN', [11, 12], 21],
     ['master-funcionario', 'MASTER_FUNCIONARIO', [11], 21],

@@ -2,6 +2,7 @@
 async function initApp() {
   document.getElementById('pStatus')?.addEventListener('change', toggleMediaContent);
   try {
+    if (checkAccessRoute()) return;
     const a = await checkApprovalRoute();
     const c = checkClientRoute();
 
@@ -18,4 +19,8 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initApp);
 } else {
   initApp();
+}
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => console.warn('Service worker indisponível.'));
 }

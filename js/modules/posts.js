@@ -1,7 +1,7 @@
 // ── POST MODAL ────────────────────────────────────────────────────────
 // O HTML usa <select> com value "client"/"internal"; o banco usa char "S"/"N" (S = precisa aprovação do cliente).
 const apToSN = v => v === 'client' ? 'S' : 'N';
-const snToAp = v => v === 'S' ? 'client' : 'internal';
+const snToAp = v => v === 'S' || v === 'client' ? 'client' : 'internal';
 
 function toggleMediaContent() {
   document.getElementById('mediaSection').style.display = '';
@@ -31,8 +31,9 @@ async function openPostEdit(id) {
   document.getElementById('pContent').value = p.content || ''; document.getElementById('pHashtags').value = p.hashtags || ''; toggleMediaContent();
   setNets(p.nets || []);
   renderMediaGrid();
-  document.getElementById('pLink').value = genApprLink(id);
-  document.getElementById('pLinkSec').style.display = ''; document.getElementById('pEditSec').style.display = '';
+  document.getElementById('pLink').value = '';
+  document.getElementById('pLink').placeholder = 'Gere um link para o post salvo';
+  document.getElementById('pLinkSec').style.display = p.status === 'aprovacao' && p.ap === 'client' ? '' : 'none'; document.getElementById('pEditSec').style.display = '';
   renderPostCms(p); document.getElementById('moPost').classList.add('open');
 }
 function renderMediaGrid() {
@@ -135,5 +136,22 @@ async function deletePost() {
   if (!r.sucesso) return;
   closeMo('moPost'); renderKanban(); toast('Post excluído.');
 }
-function genApprLink(pid) { return location.href.split('?')[0] + '?approve=' + pid; }
-function copyPostLink() { navigator.clipboard.writeText(document.getElementById('pLink').value).then(() => toast('Link copiado!')); }
+async function copyPostLink() {
+  const id = editPid;
+  if (!id) return;
+  const input = document.getElementById('pLink');
+  if (!input.value) {
+    const result = await api('posts/link.php', 'POST', { acao: 'gerar', id_post: id });
+    if (!result.sucesso || editPid !== id) return;
+    const link = new URL(location.pathname, location.origin);
+    link.hash = 'approve=' + result.token;
+    input.value = link.href;
+  }
+  try {
+    await navigator.clipboard.writeText(input.value);
+    toast('Link copiado! Válido por 48 horas e uma resposta.');
+  } catch {
+    input.select();
+    toast('Selecione e copie o link manualmente.', 'warn');
+  }
+}

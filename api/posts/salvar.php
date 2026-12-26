@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../notificacoes/eventos.php';
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../helpers.php';
 exigir_metodo('POST');
@@ -40,8 +41,8 @@ try {
         if (tem_coluna($pdo, 'post', 'id_usuario')) $dadosPost["id_usuario"] = $idUsuario;
         $idPost = inserir($pdo, 'post', $dadosPost);
     } else {
-        $stOld = $pdo->prepare("SELECT status FROM post WHERE id_post = ? LIMIT 1");
-        $stOld->execute([$idPost]);
+        $stOld = $pdo->prepare("SELECT status FROM post WHERE id_post = ? AND id_empresa=? FOR UPDATE");
+        $stOld->execute([$idPost,id_empresa_da_sessao()]);
         $statusAntigo = $stOld->fetchColumn() ?: null;
         atualizar($pdo, 'post', $dadosPost, 'id_post', $idPost);
     }
@@ -106,6 +107,7 @@ try {
             ]);
         } catch (Throwable $e) {}
     }
+    aviso_post($pdo,$idPost,$statusAntigo);
     $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

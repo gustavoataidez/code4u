@@ -11,6 +11,20 @@ services:
     volumes:
       - synthetic-db:/var/lib/mysql
       - ./seed.sql:/docker-entrypoint-initdb.d/01-dev.sql:ro
+      - ../api/migrations/003_seguranca.sql:/docker-entrypoint-initdb.d/03-seguranca.sql:ro
+      - ../api/migrations/004_financeiro.sql:/docker-entrypoint-initdb.d/04-financeiro.sql:ro
+      - ../api/migrations/005_drive.sql:/docker-entrypoint-initdb.d/05-drive.sql:ro
+      - ../api/migrations/006_atendimento.sql:/docker-entrypoint-initdb.d/06-atendimento.sql:ro
+      - ../api/migrations/007_onboarding.sql:/docker-entrypoint-initdb.d/07-onboarding.sql:ro
+      - ../api/migrations/008_preferencias.sql:/docker-entrypoint-initdb.d/08-preferencias.sql:ro
+      - ../api/migrations/009_notificacoes.sql:/docker-entrypoint-initdb.d/09-notificacoes.sql:ro
+      - ../api/migrations/010_asaas.sql:/docker-entrypoint-initdb.d/10-asaas.sql:ro
+      - ../api/migrations/011_recorrencia.sql:/docker-entrypoint-initdb.d/11-recorrencia.sql:ro
+      - ../api/migrations/012_documentos.sql:/docker-entrypoint-initdb.d/12-documentos.sql:ro
+      - ../api/migrations/013_acesso.sql:/docker-entrypoint-initdb.d/13-acesso.sql:ro
+      - ../api/migrations/014_encargos.sql:/docker-entrypoint-initdb.d/14-encargos.sql:ro
+      - ../api/migrations/015_push.sql:/docker-entrypoint-initdb.d/15-push.sql:ro
+      - ./expired.sql:/docker-entrypoint-initdb.d/16-expired.sql:ro
     healthcheck:
       test: [CMD, mysql, --host=127.0.0.1, --user=code4u_dev, --password=dev-only-synthetic, --database=code4u_synthetic, --execute=SELECT 1]
       interval: 5s
@@ -25,12 +39,13 @@ services:
       db:
         condition: service_healthy
     environment:
+      ASAAS_WEBHOOK_TOKEN: dev-only-webhook-synthetic
       DB_HOST: db
       DB_NAME: code4u_synthetic
       DB_USER: code4u_dev
       DB_PASS: dev-only-synthetic
     ports:
-      - "127.0.0.1:8084:80"
+      - "127.0.0.1:${CODE4U_DEV_PORT:-8084}:80"
     networks: [synthetic, web]
 networks:
   synthetic:

@@ -10,16 +10,27 @@ if (!is_string($nome) || !preg_match('/\A[^\/\\\\\x00-\x1f\x7f]+\z/u', $nome)
     erro('Arquivo não encontrado.', 404);
 }
 
-if ($nome !== 'logo-code4u.png') {
+if (isset($_SERVER['HTTP_X_APPROVAL_TOKEN'])) {
+    require_once __DIR__ . '/../posts/aprovacao_publica.php';
+    if (!DATABASE_DISPONIVEL) erro('Serviço temporariamente indisponível.', 503);
+    $pdo->beginTransaction();
+    [, $midias] = validar_link_aprovacao($pdo, $_SERVER['HTTP_X_APPROVAL_TOKEN']);
+    $pdo->commit();
+    if (!in_array($nome, array_column($midias, 'data'), true)) erro('Arquivo não encontrado.', 404);
+} elseif ($nome !== 'logo-code4u.png') {
     exigir_login();
     if (!DATABASE_DISPONIVEL) erro('Serviço temporariamente indisponível.', 503);
     $ids = ids_clientes_autorizados($pdo);
     if (!$ids) erro('Arquivo não encontrado.', 404);
     $empresa = id_empresa_da_sessao();
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $filtroPortal = id_cliente_da_sessao() === null ? '' : " AND p.status <> 'EM_DESENVOLVIMENTO'";
+    $filtroPortal = id_cliente_da_sessao() === null ? '' : " AND p.status <> 'EM_DESENVOLVIMENTO' AND NOT (p.status='AGUARDANDO_APROVACAO' AND p.aprovacao='N')";
     $referencias = [
         ["cliente f", "f.logo", "f.id_cliente"],
+        ["atendimento_mensagem f JOIN atendimento t ON t.id_ticket=f.id_ticket AND t.id_empresa=f.id_empresa", "f.anexo", "t.id_cliente"],
+        ["fatura_nota f JOIN fatura ft ON ft.id_fatura=f.id_fatura AND ft.id_empresa=f.id_empresa AND ft.id_cliente=f.id_cliente", "f.caminho_arquivo", "f.id_cliente"],
+        ["contrato_cliente f", "f.caminho_arquivo", "f.id_cliente"],
+        ["drive_arquivo f", "f.caminho_arquivo", "f.id_cliente"],
         ["relatorio f", "f.caminho_arquivo", "f.id_cliente"],
         ["midia_post f JOIN post p ON p.id_post=f.id_post AND p.id_empresa=f.id_empresa$filtroPortal", "f.caminho_arquivo", "p.id_cliente"],
         ["midia_story f JOIN story s ON s.id_story=f.id_story AND s.id_empresa=f.id_empresa", "f.caminho_arquivo", "s.id_cliente"],
@@ -27,7 +38,8 @@ if ($nome !== 'logo-code4u.png') {
     ];
     $autorizado = false;
     foreach ($referencias as [$from, $arquivo, $cliente]) {
-        if ($arquivo === 'f.logo' && !tem_coluna($pdo, 'cliente', 'logo')) continue;
+        if ($from === 'contrato_cliente f') $from .= " JOIN cliente cdoc ON cdoc.id_cliente=f.id_cliente AND cdoc.id_empresa=f.id_empresa AND f.status<>'arquivado'";
+        if ($arquivo === 'f.logo'  && !tem_coluna($pdo, 'cliente', 'logo')) continue;
         $st = $pdo->prepare("SELECT 1 FROM $from WHERE f.id_empresa=?
             AND BINARY $arquivo=BINARY ? AND $cliente IN ($placeholders) LIMIT 1");
         $st->execute(array_merge([$empresa, $nome], $ids));

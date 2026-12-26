@@ -90,6 +90,23 @@ function exigir_metodo(string $metodo): void {
 }
 
 function usuario_sessao(): ?array {
+    static $verificada = false;
+    if (!$verificada && isset($_SESSION['usuario'])) {
+        global $pdo;
+        if (!$pdo) erro('Serviço indisponível.', 503);
+        $atual = $_SESSION['usuario'];
+        $st = $pdo->prepare("SELECT u.versao_sessao FROM usuario u
+            JOIN empresa e ON e.id_empresa=u.id_empresa AND e.status='ATIVA'
+            LEFT JOIN cliente c ON c.id_cliente=u.id_cliente AND c.id_empresa=u.id_empresa
+            WHERE u.id_usuario=? AND u.id_empresa=? AND u.ativo='S'
+            AND (u.id_cliente IS NULL OR c.IND_ATIVO='S')");
+        $st->execute([$atual['id_usuario'], $atual['_id_empresa']]);
+        $versao = $st->fetchColumn();
+        if ($versao === false || (int)$versao !== ($_SESSION['versao_sessao'] ?? -1)) {
+            unset($_SESSION['usuario'], $_SESSION['versao_sessao']);
+        }
+        $verificada = true;
+    }
     return $_SESSION['usuario'] ?? null;
 }
 
@@ -446,10 +463,10 @@ function so_colunas_existentes(PDO $pdo, string $tabela, array $dados): array {
 
 /** INSERT dinâmico. Retorna lastInsertId. */
 
-function inserir(PDO $pdo, string $tabela, array $dados): int {
+function inserir(PDO $pdo, string $tabela, array $dados, ?int $empresaVerificada = null): int {
 
     if (tem_coluna($pdo, $tabela, 'id_empresa')) {
-        $dados['id_empresa'] = id_empresa_da_sessao();
+        $dados['id_empresa'] = $empresaVerificada ?? id_empresa_da_sessao();
         if ($dados['id_empresa'] === null) erro('Sessão sem empresa vinculada.', 403);
     }
 
@@ -536,8 +553,8 @@ function vincular_redes(PDO $pdo, string $tabelaPivot, string $colId, int $idEnt
 function montar_cliente(PDO $pdo, array $c): array {
     $idCliente = (int)$c['id_cliente'];
 
-    $stU = $pdo->prepare("SELECT usuario FROM usuario WHERE id_cliente = ? LIMIT 1");
-    $stU->execute([$idCliente]);
+    $stU = $pdo->prepare("SELECT u.usuario,u.ultimo_acesso,a.email FROM usuario u LEFT JOIN usuario_email_acesso a ON a.id_usuario=u.id_usuario AND a.id_empresa=u.id_empresa WHERE u.id_cliente = ? AND u.id_empresa = ? LIMIT 1");
+    $stU->execute([$idCliente, $c['id_empresa']]);
     $u = $stU->fetch(PDO::FETCH_ASSOC) ?: ['usuario' => null];
 
     $cores = $pdo->prepare("SELECT cor FROM paleta_cor WHERE id_cliente = ? ORDER BY id_paleta_cor");
@@ -558,6 +575,10 @@ function montar_cliente(PDO $pdo, array $c): array {
         "id"         => "c" . $idCliente,
         "name"       => $c['nome'] ?? null,
         "user"       => $u['usuario'],
+        "emailAcesso" => usuario_admin() ? ($u['email'] ?? '') : null,
+        "ultimoAcesso" => usuario_admin() && !empty($u['ultimo_acesso']) ? str_replace(' ', 'T', $u['ultimo_acesso']) . 'Z' : null,
+        "fuso"       => $c['fuso_horario'] ?? 'America/Sao_Paulo',
+        "idioma"     => $c['idioma'] ?? 'pt',
         "seg"        => $c['segmento'] ?? null,
         "contact"    => $c['contato'] ?? null,
         "ap"         => aprovacao_para_front($c['aprovacao'] ?? 'N'),
@@ -581,9 +602,9 @@ function comentarios_de_post(PDO $pdo, int $idPost): array {
     if (!tem_tabela($pdo, 'comentario_post')) return [];
     $st = $pdo->prepare(
         "SELECT autor, texto, interno, criado_em FROM comentario_post
-         WHERE id_post = ? ORDER BY criado_em ASC, id_comentario_post ASC"
+         WHERE id_post = ? AND id_empresa = ? ORDER BY criado_em ASC, id_comentario_post ASC"
     );
-    $st->execute([$idPost]);
+    $st->execute([$idPost, id_empresa_da_sessao()]);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $out[] = [
@@ -596,13 +617,13 @@ function comentarios_de_post(PDO $pdo, int $idPost): array {
     return $out;
 }
 
-function midias_de(PDO $pdo, string $tabela, string $colId, int $id): array {
+function midias_de(PDO $pdo, string $tabela, string $colId, int $id, ?int $empresa = null): array {
     $temOrdem = tem_coluna($pdo, $tabela, 'ordem');
     $order = $temOrdem ? "ordem IS NULL, ordem ASC, id_$tabela ASC" : "id_$tabela ASC";
     $temSlideTexto = $tabela === 'midia_post' && tem_coluna($pdo, $tabela, 'legenda_slide');
     $extras = $temSlideTexto ? ', legenda_slide, conteudo_slide' : '';
-    $st = $pdo->prepare("SELECT id_$tabela, caminho_arquivo, tipo$extras FROM $tabela WHERE $colId = ? ORDER BY $order");
-    $st->execute([$id]);
+    $st = $pdo->prepare("SELECT id_$tabela, caminho_arquivo, tipo$extras FROM $tabela WHERE $colId = ? AND id_empresa = ? ORDER BY $order");
+    $st->execute([$id, $empresa ?? id_empresa_da_sessao()]);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $arquivo = $r['caminho_arquivo'];
@@ -674,6 +695,9 @@ function montar_relatorio(array $r): array {
     return [
         "id"    => "rel" . (int)$r['id_relatorio'],
         "cid"   => "c" . (int)$r['id_cliente'],
+        "resumo" => $r['resumo_resultados'] ?? '',
+        "aberto" => !empty($r['aberto_em']),
+        "nota"  => isset($r['nota']) ? (int)$r['nota'] : null,
         "type"  => $r['tipo'] ?? 'social',
         "month" => $r['mes'] ?? null,
         "file"  => $r['caminho_arquivo'] ?? null,
@@ -688,6 +712,11 @@ function montar_fatura(array $f): array {
         "month"  => $f['mes'] ?? null,
         "val"    => (float)($f['valor'] ?? 0),
         "due"    => $f['vencimento'] ?? null,
+        "notaFiscal" => $f['nota_fiscal'] ?? null,
+        "asaas" => $f['asaas_estado'] ?? null,
+        "boleto" => $f['boleto'] ?? null,
+        "pix" => $f['pix'] ?? null,
+        "qr" => $f['qr'] ?? null,
         "status" => fatura_status_para_front($f['status'] ?? null),
     ];
 }
@@ -711,17 +740,31 @@ function escopo_notificacao(PDO $pdo, int $idUsuario): array {
         }
         $sql .= ')';
     }
+    if (tem_coluna($pdo, 'notificacao', 'id_ticket')) {
+        $sql .= ' AND (n.id_ticket IS NULL';
+        if ($ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $sql .= " OR EXISTS (SELECT 1 FROM atendimento t WHERE t.id_ticket=n.id_ticket
+                AND t.id_empresa=n.id_empresa AND t.id_cliente IN ($placeholders))";
+            $params = array_merge($params, $ids);
+        }
+        $sql .= ')';
+    }
     return [$sql, $params];
 }
 
-function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, int $idPost): void {
+function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, int $idPost, ?int $empresaVerificada = null): void {
     if (!tem_tabela($pdo, 'notificacao')) return;
-    $empresa = id_empresa_da_sessao();
+    $empresa = $empresaVerificada ?? id_empresa_da_sessao();
     $st = $pdo->prepare('SELECT id_cliente FROM post WHERE id_post = ? AND id_empresa = ?');
     $st->execute([$idPost, $empresa]);
     $cliente = $st->fetchColumn();
     if ($cliente === false || $empresa === null) return;
 
+    notificar_cliente_equipe($pdo, $empresa, (int)$cliente, $titulo, $mensagem, $idPost, null);
+}
+
+function notificar_cliente_equipe(PDO $pdo, int $empresa, int $cliente, string $titulo, string $mensagem, ?int $idPost, ?int $idTicket): void {
     $temPerfil = tem_tabela($pdo, 'perfil') && tem_coluna($pdo, 'usuario', 'id_perfil');
     $sql = 'SELECT u.id_usuario, u.id_empresa';
     if ($temPerfil) $sql .= ', u.id_perfil, p.nome AS perfil';
@@ -734,6 +777,7 @@ function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, int $idPos
     $st->execute([$empresa]);
     $dados = ['id_empresa' => $empresa, 'titulo' => $titulo, 'mensagem' => $mensagem, 'lida' => 'N'];
     if (tem_coluna($pdo, 'notificacao', 'id_post')) $dados['id_post'] = $idPost;
+    if ($idTicket !== null) $dados['id_ticket'] = $idTicket;
 
     $permissao = tem_tabela($pdo, 'usuario_cliente_permissao')
         ? $pdo->prepare('SELECT 1 FROM usuario_cliente_permissao WHERE id_usuario = ? AND id_cliente = ?')
@@ -745,6 +789,6 @@ function notificar_equipe(PDO $pdo, string $titulo, string $mensagem, int $idPos
             $permissao->execute([$idUsuario, $cliente]);
             if (!$permissao->fetchColumn()) continue;
         }
-        inserir($pdo, 'notificacao', ['id_usuario' => $idUsuario] + $dados);
+        inserir($pdo, 'notificacao', ['id_usuario' => $idUsuario] + $dados, $empresa);
     }
 }

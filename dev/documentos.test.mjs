@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const base = 'http://127.0.0.1:'+(process.env.CODE4U_DEV_PORT||8084)+'/api/';
+async function login(usuario) {
+  const r = await fetch(base+'auth/login.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario,senha:'dev-only-login'})});
+  assert.equal(r.status,200);
+  return r.headers.getSetCookie().at(-1).split(';')[0];
+}
+const admin = await login('master-admin');
+const client = await login('cliente-a');
+const other = await login('empresa-admin');
+async function call(path,cookie,data,expected=200) {
+  const r = await fetch(base+path,{method:data?'POST':'GET',headers:{cookie},body:data});
+  assert.equal(r.status,expected,path);
+  return r.json();
+}
+const contracts = 'contratos/documentos.php';
+const image = await readFile(new URL('../brand/code4u-192.png',import.meta.url));
+const upload = new FormData();
+upload.set('id_cliente','11');
+upload.set('arquivo',new Blob([image]),'documento.png');
+await call(contracts,client,upload,403);
+await call(contracts,other,upload,403);
+const {id_contrato} = await call(contracts,admin,upload);
+const data = await call(contracts+'?id_cliente=11',client);
+const doc = data.contratos.find(d=>Number(d.id_contrato)===id_contrato);
+assert.equal(doc.status,'pendente');
+const url = base+'arquivos/entregar.php?arquivo='+doc.caminho_arquivo;
+assert.equal((await fetch(url,{headers:{cookie:other}})).status,404);
+assert.equal((await fetch(url,{headers:{cookie:client}})).status,200);
+const edit = new FormData();
+edit.set('id_contrato',id_contrato);
+edit.set('acao','assinado');
+await call(contracts,client,edit,403);
+await call(contracts,admin,edit);
+await call(contracts,admin,edit,409);
+assert.equal((await call(contracts+'?id_cliente=11',client)).contratos[0].status,'assinado');
+const note = new FormData();
+note.set('id_fatura','1');
+note.set('arquivo',new Blob(['%PDF-1.4\n% DEV\n%%EOF\n']),'nota.pdf');
+await call('faturas/nota.php',client,note,403);
+await call('faturas/nota.php',admin,note);
+await call('faturas/nota.php',admin,note,409);
+const invoice = (await call('faturas/listar.php',client)).faturas.find(f=>f.id==='inv1');
+assert.ok(invoice.notaFiscal);
+const noteUrl = base+'arquivos/entregar.php?arquivo='+invoice.notaFiscal;
+assert.equal((await fetch(noteUrl,{headers:{cookie:other}})).status,404);
+assert.equal((await fetch(noteUrl,{headers:{cookie:client}})).status,200);
+const report = new FormData();
+report.set('id_cliente','11');
+report.set('id_relatorio','1');
+report.set('mes','2026-01');
+report.set('resumo','Resumo de teste');
+await call('relatorios/salvar.php',admin,report);
+assert.equal((await call('relatorios/listar.php',client)).relatorios[0].resumo,'Resumo de teste');
+const loginLink = await fetch(base+'auth/solicitar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dev@example.test',finalidade:'reset'})});
+assert.equal(loginLink.status,503);
+console.log('Contratos, notas, resumo de relatório, acesso e bloqueio de envio sem configuração verificados.');
